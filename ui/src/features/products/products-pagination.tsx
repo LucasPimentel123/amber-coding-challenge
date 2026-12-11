@@ -27,7 +27,7 @@ export function ProductsPagination({
     >
       <p>
         Showing {numberFormat.format(first)}–{numberFormat.format(last)} of{" "}
-        {numberFormat.format(total)} products
+        {numberFormat.format(total)} variants
       </p>
       <div className="flex items-center gap-2">
         <span>

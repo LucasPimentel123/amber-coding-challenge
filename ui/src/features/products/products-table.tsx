@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -11,14 +10,14 @@ import {
 import type { Product } from "@/features/products/products.queries";
 import { cn } from "@/lib/utils";
 
-const MAX_VISIBLE_VALUES = 4;
 const SKELETON_ROWS = 8;
 
 const COLUMNS = [
   { id: "product", label: "Product" },
-  { id: "colors", label: "Colors" },
-  { id: "sizes", label: "Sizes" },
-  { id: "variants", label: "Variants", className: "text-right" },
+  { id: "color", label: "Color" },
+  { id: "size", label: "Size" },
+  { id: "parentCode", label: "Parent Code" },
+  { id: "code", label: "Code" },
 ] as const;
 
 function ProductsTableHeader() {
@@ -26,13 +25,7 @@ function ProductsTableHeader() {
     <TableHeader>
       <TableRow className="hover:bg-transparent">
         {COLUMNS.map((column) => (
-          <TableHead
-            key={column.id}
-            className={cn(
-              "h-9 px-4 text-xs font-medium text-muted-foreground",
-              "className" in column && column.className,
-            )}
-          >
+          <TableHead key={column.id} className="h-9 px-4 text-xs font-medium text-muted-foreground">
             {column.label}
           </TableHead>
         ))}
@@ -54,45 +47,22 @@ export function ProductsTable({ products, isUpdating }: ProductsTableProps) {
         {products.map((product) => (
           <TableRow key={product.id}>
             <TableCell className="px-4 py-3">
-              <div className="flex flex-col">
-                {product.name ? (
-                  <span className="font-medium">{product.name}</span>
-                ) : (
-                  <span className="text-muted-foreground italic">Unnamed product</span>
-                )}
-                <span className="font-mono text-xs text-muted-foreground">{product.code}</span>
-              </div>
+              {product.name ? (
+                <span className="font-medium">{product.name}</span>
+              ) : (
+                <span className="text-muted-foreground italic">Unnamed product</span>
+              )}
             </TableCell>
+            <TableCell className="px-4">{product.color}</TableCell>
             <TableCell className="px-4">
-              <ValueList values={product.colors} />
+              {product.size ?? <span className="text-muted-foreground">—</span>}
             </TableCell>
-            <TableCell className="px-4">
-              <ValueList values={product.sizes} />
-            </TableCell>
-            <TableCell className="px-4 text-right tabular-nums">{product.variantCount}</TableCell>
+            <TableCell className="px-4 font-mono text-xs">{product.parentCode}</TableCell>
+            <TableCell className="px-4 font-mono text-xs">{product.sku}</TableCell>
           </TableRow>
         ))}
       </TableBody>
     </Table>
-  );
-}
-
-function ValueList({ values }: { values: string[] }) {
-  if (values.length === 0) {
-    return <span className="text-muted-foreground">—</span>;
-  }
-  const visible = values.slice(0, MAX_VISIBLE_VALUES);
-  const hidden = values.length - visible.length;
-
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {visible.map((value) => (
-        <Badge key={value} variant="outline" className="font-normal">
-          {value}
-        </Badge>
-      ))}
-      {hidden > 0 ? <span className="text-xs text-muted-foreground">+{hidden} more</span> : null}
-    </div>
   );
 }
 
@@ -105,17 +75,19 @@ export function ProductsTableSkeleton() {
         {Array.from({ length: SKELETON_ROWS }, (_, row) => (
           <TableRow key={row} className="hover:bg-transparent">
             <TableCell className="px-4 py-3">
-              <Skeleton className="mb-1.5 h-4 w-48" />
-              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-4 w-48" />
             </TableCell>
             <TableCell className="px-4">
-              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-4 w-24" />
             </TableCell>
             <TableCell className="px-4">
-              <Skeleton className="h-5 w-24" />
+              <Skeleton className="h-4 w-10" />
             </TableCell>
             <TableCell className="px-4">
-              <Skeleton className="ml-auto h-4 w-6" />
+              <Skeleton className="h-4 w-16" />
+            </TableCell>
+            <TableCell className="px-4">
+              <Skeleton className="h-4 w-32" />
             </TableCell>
           </TableRow>
         ))}

@@ -10,12 +10,12 @@ export const solenne: Brand = { id: "brand-solenne", slug: "solenne", name: "Sol
 
 export function aProduct(overrides: Partial<Product> = {}): Product {
   return {
-    id: "product-opp029",
-    code: "OPP029",
+    id: "variant-opp029-obs-36-26",
+    sku: "OPP029-OBS-36-26",
+    parentCode: "OPP029",
     name: "Relaxed Denim Jacket",
-    variantCount: 12,
-    colors: ["ICB", "OBS"],
-    sizes: ["36-26", "38-28"],
+    color: "Obsidian",
+    size: "36-26",
     ...overrides,
   };
 }

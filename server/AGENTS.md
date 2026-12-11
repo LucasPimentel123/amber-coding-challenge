@@ -63,7 +63,10 @@ eligibility: `domain/rules`. It is "first this, then that": a use case. It impor
   repository method over brand-scoped data, and every such query filters by it. Brand data must never
   leak across brands. Brand-scoped routes are mounted in `app.ts` under `BRAND_SCOPE_PATH`
   (`/api/brands/:brandSlug`), behind the `brandScope` middleware, and read the active brand from
-  `c.var.brand`.
+  `c.var.brand`. Row-level security is the floor under that filter (Decisions.md, 003): every
+  brand-scoped table declares `brandIsolationPolicy(t.brandId)`, and a repository over brand-scoped
+  data receives `BrandScopedDatabase` instead of `db` and runs its queries in `run({ brandId, work })`,
+  which switches to the `amber_app` role and sets the active brand for that transaction only.
 - **Routes, not controllers (Hono RPC).** `<module>.routes.ts` exports a function that receives the
   use cases and returns a chained `new Hono()` with inline handlers. `app.ts` mounts it with a chained
   `.route()`, which is what makes `AppType` type the UI client. Controller classes break that inference.
@@ -83,7 +86,9 @@ eligibility: `domain/rules`. It is "first this, then that": a use case. It impor
   snake_case. Composite keys are read back in table column order, so `brand_id` is the first column of
   every brand-scoped table. For tenancy, a brand-scoped parent table adds `UNIQUE (brand_id, id)` and
   its children reference it with a composite foreign key `(brand_id, parent_id)`, so the database
-  itself rejects a row that points at another brand's data.
+  itself rejects a row that points at another brand's data. Push also creates policies without their
+  `USING`/`WITH CHECK` expressions and drops any policy missing from the schema, so policies are
+  declared in the schema and `push.ts` applies their expressions afterwards.
 - **`shared/` never imports from `modules/`**, except `shared/infrastructure/database`: the schema
   barrel and the seed must know every module's tables.
 - **Files.** kebab-case with the role as suffix: `.usecase.ts`, `.service.ts`, `.repository.ts`,

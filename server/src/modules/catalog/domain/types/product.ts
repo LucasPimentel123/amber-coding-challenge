@@ -1,8 +1,8 @@
-export interface ProductSummary {
+export interface ProductVariant {
   id: string;
-  code: string;
+  sku: string;
+  parentCode: string;
   name: string | null;
-  variantCount: number;
-  colors: string[];
-  sizes: string[];
+  color: string;
+  size: string | null;
 }

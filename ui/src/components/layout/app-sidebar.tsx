@@ -1,15 +1,13 @@
-import { ActiveBrand } from "@/components/layout/active-brand";
+import { BrandSwitcher } from "@/components/layout/brand-switcher";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { UserCard } from "@/components/layout/user-card";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
-
-const ACTIVE_BRAND_NAME = "Valden";
 
 export function AppSidebar() {
   return (
     <Sidebar>
       <SidebarHeader>
-        <ActiveBrand name={ACTIVE_BRAND_NAME} />
+        <BrandSwitcher />
       </SidebarHeader>
       <SidebarContent>
         <SidebarNav />

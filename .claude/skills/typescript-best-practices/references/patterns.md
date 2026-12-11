@@ -300,14 +300,16 @@ Validate once where data crosses in. Trust types inside.
 ## Schema-derived types
 
 When a Drizzle table, a Zod request schema or a Hono route already defines a shape, derive from it
-instead of duplicating it.
+instead of duplicating it. Respect the server layers: `domain` never imports Drizzle, so row types are
+derived inside `infrastructure` (a repository maps rows into the domain types), and request types
+inside `interfaces/http`.
 
 ```ts
-// Don't. Duplicate shape, drifts when the table changes.
+// Don't. Duplicate shape in a repository, drifts when the table changes.
 type ProductVariant = { id: string; brandId: string; sku: string; color: string; size: string | null };
 
-// Do. Derive from the Drizzle table.
-import { productVariants } from "../../infrastructure/database/catalog.schema";
+// Do. Derive from the Drizzle table, in infrastructure (e.g. product-variant.repository.ts).
+import { productVariants } from "./catalog.schema";
 type ProductVariant = typeof productVariants.$inferSelect;
 type NewProductVariant = typeof productVariants.$inferInsert;
 

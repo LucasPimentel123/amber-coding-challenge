@@ -27,6 +27,11 @@ Useful endpoints:
 
 - http://localhost:3000/api/hello: hello world
 - http://localhost:3000/api/health: API and database status
+- http://localhost:3000/api/brands: brands available to switch between
+- http://localhost:3000/api/brands/valden/products?page=1&pageSize=25: a brand's product catalog
+
+The brand and product endpoints are typed contracts for now and answer `501 Not Implemented` until
+their implementation lands (issues #4 and #5).
 
 Code changes reload automatically (the source folders are mounted into the containers).
 
@@ -48,6 +53,9 @@ On every pull request, GitHub Actions runs the server unit tests and the UI test
 ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 ## UI tooling
+
+The UI calls the API through a Hono RPC client typed from the server's `AppType`
+(`ui/src/lib/api/client.ts`), so the `web` container mounts `server/` read-only to type-check it.
 
 Run these inside the `web` container:
 

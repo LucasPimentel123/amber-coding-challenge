@@ -10,73 +10,98 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as NegotiationsRouteImport } from './routes/negotiations'
-import { Route as OrdersRouteImport } from './routes/orders'
-import { Route as ProductsRouteImport } from './routes/products'
-import { Route as QuotesRouteImport } from './routes/quotes'
+import { Route as BrandSlugRouteRouteImport } from './routes/$brandSlug/route'
+import { Route as BrandSlugNegotiationsRouteImport } from './routes/$brandSlug/negotiations'
+import { Route as BrandSlugOrdersRouteImport } from './routes/$brandSlug/orders'
+import { Route as BrandSlugProductsRouteImport } from './routes/$brandSlug/products'
+import { Route as BrandSlugQuotesRouteImport } from './routes/$brandSlug/quotes'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const NegotiationsRoute = NegotiationsRouteImport.update({
+const BrandSlugRouteRoute = BrandSlugRouteRouteImport.update({
+  id: '/$brandSlug',
+  path: '/$brandSlug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BrandSlugNegotiationsRoute = BrandSlugNegotiationsRouteImport.update({
   id: '/negotiations',
   path: '/negotiations',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BrandSlugRouteRoute,
 } as any)
-const OrdersRoute = OrdersRouteImport.update({
+const BrandSlugOrdersRoute = BrandSlugOrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BrandSlugRouteRoute,
 } as any)
-const ProductsRoute = ProductsRouteImport.update({
+const BrandSlugProductsRoute = BrandSlugProductsRouteImport.update({
   id: '/products',
   path: '/products',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BrandSlugRouteRoute,
 } as any)
-const QuotesRoute = QuotesRouteImport.update({
+const BrandSlugQuotesRoute = BrandSlugQuotesRouteImport.update({
   id: '/quotes',
   path: '/quotes',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BrandSlugRouteRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/negotiations': typeof NegotiationsRoute
-  '/orders': typeof OrdersRoute
-  '/products': typeof ProductsRoute
-  '/quotes': typeof QuotesRoute
+  '/$brandSlug': typeof BrandSlugRouteRouteWithChildren
+  '/$brandSlug/negotiations': typeof BrandSlugNegotiationsRoute
+  '/$brandSlug/orders': typeof BrandSlugOrdersRoute
+  '/$brandSlug/products': typeof BrandSlugProductsRoute
+  '/$brandSlug/quotes': typeof BrandSlugQuotesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/negotiations': typeof NegotiationsRoute
-  '/orders': typeof OrdersRoute
-  '/products': typeof ProductsRoute
-  '/quotes': typeof QuotesRoute
+  '/$brandSlug': typeof BrandSlugRouteRouteWithChildren
+  '/$brandSlug/negotiations': typeof BrandSlugNegotiationsRoute
+  '/$brandSlug/orders': typeof BrandSlugOrdersRoute
+  '/$brandSlug/products': typeof BrandSlugProductsRoute
+  '/$brandSlug/quotes': typeof BrandSlugQuotesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/negotiations': typeof NegotiationsRoute
-  '/orders': typeof OrdersRoute
-  '/products': typeof ProductsRoute
-  '/quotes': typeof QuotesRoute
+  '/$brandSlug': typeof BrandSlugRouteRouteWithChildren
+  '/$brandSlug/negotiations': typeof BrandSlugNegotiationsRoute
+  '/$brandSlug/orders': typeof BrandSlugOrdersRoute
+  '/$brandSlug/products': typeof BrandSlugProductsRoute
+  '/$brandSlug/quotes': typeof BrandSlugQuotesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/negotiations' | '/orders' | '/products' | '/quotes'
+  fullPaths:
+    | '/'
+    | '/$brandSlug'
+    | '/$brandSlug/negotiations'
+    | '/$brandSlug/orders'
+    | '/$brandSlug/products'
+    | '/$brandSlug/quotes'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/negotiations' | '/orders' | '/products' | '/quotes'
-  id: '__root__' | '/' | '/negotiations' | '/orders' | '/products' | '/quotes'
+  to:
+    | '/'
+    | '/$brandSlug'
+    | '/$brandSlug/negotiations'
+    | '/$brandSlug/orders'
+    | '/$brandSlug/products'
+    | '/$brandSlug/quotes'
+  id:
+    | '__root__'
+    | '/'
+    | '/$brandSlug'
+    | '/$brandSlug/negotiations'
+    | '/$brandSlug/orders'
+    | '/$brandSlug/products'
+    | '/$brandSlug/quotes'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  NegotiationsRoute: typeof NegotiationsRoute
-  OrdersRoute: typeof OrdersRoute
-  ProductsRoute: typeof ProductsRoute
-  QuotesRoute: typeof QuotesRoute
+  BrandSlugRouteRoute: typeof BrandSlugRouteRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -88,43 +113,65 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/negotiations': {
-      id: '/negotiations'
+    '/$brandSlug': {
+      id: '/$brandSlug'
+      path: '/$brandSlug'
+      fullPath: '/$brandSlug'
+      preLoaderRoute: typeof BrandSlugRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$brandSlug/negotiations': {
+      id: '/$brandSlug/negotiations'
       path: '/negotiations'
-      fullPath: '/negotiations'
-      preLoaderRoute: typeof NegotiationsRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/$brandSlug/negotiations'
+      preLoaderRoute: typeof BrandSlugNegotiationsRouteImport
+      parentRoute: typeof BrandSlugRouteRoute
     }
-    '/orders': {
-      id: '/orders'
+    '/$brandSlug/orders': {
+      id: '/$brandSlug/orders'
       path: '/orders'
-      fullPath: '/orders'
-      preLoaderRoute: typeof OrdersRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/$brandSlug/orders'
+      preLoaderRoute: typeof BrandSlugOrdersRouteImport
+      parentRoute: typeof BrandSlugRouteRoute
     }
-    '/products': {
-      id: '/products'
+    '/$brandSlug/products': {
+      id: '/$brandSlug/products'
       path: '/products'
-      fullPath: '/products'
-      preLoaderRoute: typeof ProductsRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/$brandSlug/products'
+      preLoaderRoute: typeof BrandSlugProductsRouteImport
+      parentRoute: typeof BrandSlugRouteRoute
     }
-    '/quotes': {
-      id: '/quotes'
+    '/$brandSlug/quotes': {
+      id: '/$brandSlug/quotes'
       path: '/quotes'
-      fullPath: '/quotes'
-      preLoaderRoute: typeof QuotesRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/$brandSlug/quotes'
+      preLoaderRoute: typeof BrandSlugQuotesRouteImport
+      parentRoute: typeof BrandSlugRouteRoute
     }
   }
 }
 
+interface BrandSlugRouteRouteChildren {
+  BrandSlugNegotiationsRoute: typeof BrandSlugNegotiationsRoute
+  BrandSlugOrdersRoute: typeof BrandSlugOrdersRoute
+  BrandSlugProductsRoute: typeof BrandSlugProductsRoute
+  BrandSlugQuotesRoute: typeof BrandSlugQuotesRoute
+}
+
+const BrandSlugRouteRouteChildren: BrandSlugRouteRouteChildren = {
+  BrandSlugNegotiationsRoute: BrandSlugNegotiationsRoute,
+  BrandSlugOrdersRoute: BrandSlugOrdersRoute,
+  BrandSlugProductsRoute: BrandSlugProductsRoute,
+  BrandSlugQuotesRoute: BrandSlugQuotesRoute,
+}
+
+const BrandSlugRouteRouteWithChildren = BrandSlugRouteRoute._addFileChildren(
+  BrandSlugRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  NegotiationsRoute: NegotiationsRoute,
-  OrdersRoute: OrdersRoute,
-  ProductsRoute: ProductsRoute,
-  QuotesRoute: QuotesRoute,
+  BrandSlugRouteRoute: BrandSlugRouteRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

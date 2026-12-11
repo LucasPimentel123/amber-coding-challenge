@@ -11,7 +11,9 @@ Reserve 🔴 Important for findings that would break behavior:
 
 - **Brand data leaks across brands.** A query or repository method over brand-scoped data that does
   not filter by `brandId`, a use case or repository method whose object argument does not require
-  `brandId`, a `brandId` read from the request body instead of the active brand, or a brand-scoped child
+  `brandId`, a `brandId` read from the request body instead of the active brand, a brand-scoped route
+  mounted outside `BRAND_SCOPE_PATH` (`/api/brands/:brandSlug`, behind the `brandScope` middleware) or
+  reading the brand from the `brandSlug` path param instead of `c.var.brand`, or a brand-scoped child
   table without the composite foreign key `(brand_id, parent_id)` to a parent with
   `UNIQUE (brand_id, id)`.
 - **A state-changing operation is not idempotent.** Every operation that changes state (seed, upload
@@ -33,9 +35,11 @@ Reserve 🔴 Important for findings that would break behavior:
   rejected with an error that names the file, line or field.
 - **Data integrity.** A side effect that reports success (event, message, response) running inside
   the transaction instead of after the commit; raw `sql`/`sql.raw` with hand-written column names.
-- **Errors surface as 500s or leak internals.** A domain exception carrying an HTTP status, or a route
+- **Errors surface as 500s or leak internals.** A domain exception carrying an HTTP status, a route
   mapping errors itself instead of throwing from `shared/exceptions/` and letting the global handler
-  map it.
+  (`handleError` in `shared/interfaces/http/error-handler.middleware.ts`) map it, or a new exception
+  with no mapping there. Every error response has the `{ error: { code, message } }` body, with the
+  code in `ErrorCode`; a request schema rejects through `rejectInvalidRequest`.
 
 Everything else (naming, structure, style, missing tests for non-critical paths) is a 🟡 Nit unless
 it hides one of the above.
@@ -68,14 +72,19 @@ summary instead of posting them inline. If everything found is a Nit, open the s
 - **Tests at the right level.** New rules have unit tests without mocks; use cases, repositories,
   tenancy and concurrency have integration tests in `tests/integration/` against real Postgres that
   build their data with the factories. Nothing that can run locally is mocked; only the LLM provider
-  and external services are replaced, by fakes in `tests/integration/__fakes__/`. 
+  and external services are replaced, by fakes in `tests/integration/__fakes__/`. UI tests render the
+  real router and query client (`ui/tests/support/render-app.tsx`) and mock only the HTTP API, with
+  MSW at the network boundary; fixtures and handlers are typed from the Hono client
+  (`InferResponseType`, `InferRequestType`).
 - **Docs follow the change.** README, `AGENTS.md`, `server/AGENTS.md` and `ROADMAP.md` still describe
   what the code does.
 - **Comments.** Only information the code cannot carry (e.g. undocumented behavior of an external
   component). Flag comments that restate the code, label sections or repeat the repo docs.
 - **UI.** Data comes from the typed Hono client built on `AppType`, never from hand-written request
-  or response types. Every brand-scoped call uses the active brand. shadcn components import `cn`
-  from `@/lib/utils`.
+  or response types. Every brand-scoped call uses the active brand from the `$brandSlug` route param
+  (`useActiveBrand`), its query key starts with `brandKeys.scope(brandSlug)`, and placeholder data never
+  comes from another brand (`keepPreviousDataOfBrand`). shadcn components import `cn` from
+  `@/lib/utils`.
 - **Secrets and config.** No `.env`, credentials or API keys committed; new settings get a default and
   an entry in `.env.example`.
 

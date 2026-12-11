@@ -24,6 +24,6 @@ paths:
 | Boundary validation | Parse where data crosses in, into a named domain type. `Record<string, unknown>` (however spelled) stops at that parse. Trust types inside. |
 | Schema-derived types | Derive from the Drizzle tables (`$inferSelect`), Zod schemas (`z.infer`) and the Hono client (`InferResponseType`). Reach for `Pick`/`Omit`/`Parameters`/`ReturnType`/`Awaited`/`typeof` before declaring a new interface. |
 | Object args | Pass objects, not positional, so argument order is self-documenting. Skip on hot paths (per-frame render, tokenizers, parsers). |
-| Real tests | Don't mock what you can run. Prefer the framework's real test primitives with leak/disposable checks, and verify UI in a running build. Mock only what you can't run locally. |
+| Real tests | Don't mock what you can run. Prefer the framework's real test primitives with leak/disposable checks, and verify UI in a running build. Mock only what you can't run locally. UI tests are the exception for the API: they mock HTTP with MSW at the network boundary. |
 
 Examples: [references/patterns.md](references/patterns.md).

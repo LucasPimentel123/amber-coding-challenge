@@ -61,7 +61,9 @@ eligibility: `domain/rules`. It is "first this, then that": a use case. It impor
   name every value. Skip it only on hot paths (per-row parsing in a tight loop).
 - **Tenancy.** `brandId` is a required field of the object argument of every `execute` and of every
   repository method over brand-scoped data, and every such query filters by it. Brand data must never
-  leak across brands.
+  leak across brands. Brand-scoped routes are mounted in `app.ts` under `BRAND_SCOPE_PATH`
+  (`/api/brands/:brandSlug`), behind the `brandScope` middleware, and read the active brand from
+  `c.var.brand`.
 - **Routes, not controllers (Hono RPC).** `<module>.routes.ts` exports a function that receives the
   use cases and returns a chained `new Hono()` with inline handlers. `app.ts` mounts it with a chained
   `.route()`, which is what makes `AppType` type the UI client. Controller classes break that inference.
@@ -70,7 +72,8 @@ eligibility: `domain/rules`. It is "first this, then that": a use case. It impor
   one interface (`shared/domain/services/llm.service.ts`) with a class per provider in
   `shared/infrastructure/llm/`.
 - **Errors.** Throw domain exceptions from `shared/exceptions/` (not found, conflict, business rule).
-  They carry no HTTP status; only the global error handler maps them to one.
+  They carry no HTTP status; only the global error handler maps them to one. Every error response
+  has the same body, `{ error: { code, message } }` (`shared/interfaces/http/error-response.ts`).
 - **Between modules.** Dependencies follow the business flow: `catalog ← quotations ← negotiations ←
   purchase-orders`. A module may use another module's domain types and interfaces; only a
   `*.module.ts` instantiates another module's concrete class.

@@ -25,6 +25,19 @@ Useful endpoints:
 
 Code changes reload automatically (the source folders are mounted into the containers).
 
+## UI tooling
+
+Run these inside the `web` container:
+
+```bash
+docker compose exec web bun run typecheck
+docker compose exec web bun run lint          # ESLint
+docker compose exec web bun run format        # Prettier (format:check to only check)
+docker compose exec web bunx --bun shadcn@latest add <component>
+```
+
+shadcn/ui components are copied into `ui/src/components/ui` and owned by the repo. After adding one, check that it imports `cn` from `@/lib/utils` (the CLI has written `from "cn"` instead).
+
 ## Configuration (optional)
 
 Every setting has a default. To override one, copy `.env.example` to `.env` and edit it, for example when a port is already in use:

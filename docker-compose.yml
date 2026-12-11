@@ -1,0 +1,49 @@
+name: amber-coding-challenge
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-amber}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-amber}
+      POSTGRES_DB: ${POSTGRES_DB:-amber}
+    ports:
+      - "${DB_HOST_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  server:
+    build: ./server
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER:-amber}:${POSTGRES_PASSWORD:-amber}@db:5432/${POSTGRES_DB:-amber}
+    ports:
+      - "${SERVER_HOST_PORT:-3000}:3000"
+    volumes:
+      - ./server:/app
+      - server_node_modules:/app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./ui
+    environment:
+      API_PROXY_TARGET: http://server:3000
+    ports:
+      - "${WEB_HOST_PORT:-5173}:5173"
+    volumes:
+      - ./ui:/app
+      - web_node_modules:/app/node_modules
+    depends_on:
+      - server
+
+volumes:
+  pgdata:
+  server_node_modules:
+  web_node_modules:

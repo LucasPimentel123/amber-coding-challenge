@@ -30,6 +30,20 @@ Useful endpoints:
 
 Code changes reload automatically (the source folders are mounted into the containers).
 
+## Tests
+
+Vitest, run inside the containers:
+
+```bash
+docker compose exec server bun run test              # unit + integration
+docker compose exec server bun run test:unit
+docker compose exec server bun run test:integration  # against the amber_test database
+docker compose exec web bun run test
+```
+
+Integration tests use a separate `amber_test` database in the same Postgres container. It is created
+and synced on the first run and emptied before each test, so the development data is never touched.
+
 ## UI tooling
 
 Run these inside the `web` container:

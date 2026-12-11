@@ -44,6 +44,9 @@ docker compose exec web bun run test
 Integration tests use a separate `amber_test` database in the same Postgres container. It is created
 and synced on the first run and emptied before each test, so the development data is never touched.
 
+On every pull request, GitHub Actions runs the server unit tests and the UI tests
+([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+
 ## UI tooling
 
 Run these inside the `web` container:

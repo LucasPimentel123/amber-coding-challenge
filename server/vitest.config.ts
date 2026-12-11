@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
 import { toTestDatabaseUrl } from "./tests/integration/setup/test-database.ts";
 
+const databaseUrl = process.env.DATABASE_URL;
+
 export default defineConfig({
   test: {
     projects: [
@@ -17,7 +19,7 @@ export default defineConfig({
           globalSetup: ["tests/integration/setup/global-setup.ts"],
           setupFiles: ["tests/integration/setup/database.ts"],
           fileParallelism: false,
-          env: { DATABASE_URL: toTestDatabaseUrl(process.env.DATABASE_URL) },
+          env: databaseUrl ? { DATABASE_URL: toTestDatabaseUrl(databaseUrl) } : {},
         },
       },
     ],

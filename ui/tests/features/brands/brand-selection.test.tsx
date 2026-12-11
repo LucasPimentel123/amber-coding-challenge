@@ -10,7 +10,12 @@ import { renderApp } from "../../support/render-app";
 import { server } from "../../support/server";
 
 const valdenJacket = aProduct({ id: "valden-1", name: "Valden Denim Jacket" });
-const solenneDress = aProduct({ id: "solenne-1", code: "SOL001", name: "Solenne Linen Dress" });
+const solenneDress = aProduct({
+  id: "solenne-1",
+  sku: "SOL001-SND-8",
+  parentCode: "SOL001",
+  name: "Solenne Linen Dress",
+});
 
 function catalogHandlers() {
   return [

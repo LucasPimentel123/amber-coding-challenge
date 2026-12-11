@@ -1,10 +1,10 @@
 import type { PageSlice } from "../../../../shared/domain/types/page";
-import type { ProductSummary } from "../types/product";
+import type { ProductVariant } from "../types/product";
 
 export interface ProductRepository {
-  findSummaries(input: {
+  findVariants(input: {
     brandId: string;
     limit: number;
     offset: number;
-  }): Promise<PageSlice<ProductSummary>>;
+  }): Promise<PageSlice<ProductVariant>>;
 }

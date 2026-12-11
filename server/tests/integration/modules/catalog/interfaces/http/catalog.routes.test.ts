@@ -11,10 +11,21 @@ async function getJson(path: string) {
   return { status: response.status, body: await response.json() };
 }
 
-async function createProductsWithCodes(brandId: string, codes: string[]) {
-  for (const code of codes) {
-    await createProduct(brandId, { code });
+async function createProductWithSkus(
+  brandId: string,
+  product: { code: string; name?: string | null },
+  skus: string[],
+) {
+  const { id: productId } = await createProduct(brandId, product);
+  const variants = [];
+  for (const sku of skus) {
+    variants.push(await createVariant(brandId, productId, { sku }));
   }
+  return variants;
+}
+
+function skus(body: { data: { sku: string }[] }) {
+  return body.data.map((variant) => variant.sku);
 }
 
 describe("GET /api/brands", () => {
@@ -35,60 +46,55 @@ describe("GET /api/brands", () => {
 });
 
 describe("GET /api/brands/:brandSlug/products", () => {
-  it("summarizes each product's variants, with sizes in size order", async () => {
+  it("lists each variant with its product name and parent code", async () => {
     const brand = await createBrand({ slug: "valden" });
     const jacket = await createProduct(brand.id, { code: "OPP029", name: "Relaxed Denim Jacket" });
-    for (const [color, size] of [
-      ["Obsidian", "L"],
-      ["Obsidian", "S"],
-      ["Basalt Grey", "XS"],
-      ["Basalt Grey", "L"],
-    ]) {
-      await createVariant(brand.id, jacket.id, { sku: `OPP029-${color}-${size}`, color, size });
-    }
+    const variant = await createVariant(brand.id, jacket.id, {
+      sku: "OPP029-OBS-36-26",
+      color: "Obsidian",
+      size: "36-26",
+    });
 
     const { status, body } = await getJson("/api/brands/valden/products");
 
     expect(status).toBe(200);
     expect(body.data).toEqual([
       {
-        id: jacket.id,
-        code: "OPP029",
+        id: variant.id,
+        sku: "OPP029-OBS-36-26",
+        parentCode: "OPP029",
         name: "Relaxed Denim Jacket",
-        variantCount: 4,
-        colors: ["Basalt Grey", "Obsidian"],
-        sizes: ["XS", "S", "L"],
+        color: "Obsidian",
+        size: "36-26",
       },
     ]);
   });
 
-  it("summarizes a product without sizes or variants with empty lists", async () => {
+  it("orders by product name, keeping each product's variants together in SKU order", async () => {
     const brand = await createBrand({ slug: "valden" });
-    const cap = await createProduct(brand.id, { code: "OJI001" });
-    await createVariant(brand.id, cap.id, { sku: "OJI001-OBS", color: "Obsidian", size: null });
-    await createProduct(brand.id, { code: "OJI002" });
+    await createProductWithSkus(brand.id, { code: "ZZ1", name: "Bath Rug" }, ["ZZ1-B", "ZZ1-A"]);
+    await createProductWithSkus(brand.id, { code: "AA1", name: null }, ["AA1-A"]);
+    await createProductWithSkus(brand.id, { code: "MM1", name: "Anchor Robe" }, ["MM1-A"]);
 
     const { body } = await getJson("/api/brands/valden/products");
 
-    expect(body.data).toMatchObject([
-      { code: "OJI001", variantCount: 1, colors: ["Obsidian"], sizes: [] },
-      { code: "OJI002", variantCount: 0, colors: [], sizes: [] },
-    ]);
+    expect(skus(body)).toEqual(["MM1-A", "ZZ1-A", "ZZ1-B", "AA1-A"]);
   });
 
-  it("pages through the products in code order", async () => {
+  it("pages through the variants", async () => {
     const brand = await createBrand({ slug: "valden" });
-    await createProductsWithCodes(brand.id, ["C3", "A1", "E5", "B2", "D4"]);
+    await createProductWithSkus(brand.id, { code: "P1", name: "Robe" }, ["P1-1", "P1-2", "P1-3"]);
+    await createProductWithSkus(brand.id, { code: "P2", name: "Rug" }, ["P2-1", "P2-2"]);
 
     const { body } = await getJson("/api/brands/valden/products?page=2&pageSize=2");
 
-    expect(body.data.map((product: { code: string }) => product.code)).toEqual(["C3", "D4"]);
+    expect(skus(body)).toEqual(["P1-3", "P2-1"]);
     expect(body.pagination).toEqual({ page: 2, pageSize: 2, total: 5, totalPages: 3 });
   });
 
   it("answers an empty page past the last one, with the catalog total", async () => {
     const brand = await createBrand({ slug: "valden" });
-    await createProductsWithCodes(brand.id, ["A1", "B2"]);
+    await createProductWithSkus(brand.id, { code: "P1", name: "Robe" }, ["P1-1", "P1-2"]);
 
     const { status, body } = await getJson("/api/brands/valden/products?page=3&pageSize=2");
 
@@ -107,20 +113,15 @@ describe("GET /api/brands/:brandSlug/products", () => {
     });
   });
 
-  it("never lists or counts another brand's products, even with the same code", async () => {
+  it("never lists or counts another brand's variants, even with the same SKU", async () => {
     const valden = await createBrand({ slug: "valden" });
     const solenne = await createBrand({ slug: "solenne" });
-    const valdenJacket = await createProduct(valden.id, { code: "OPP029" });
-    const solenneJacket = await createProduct(solenne.id, { code: "OPP029" });
-    await createVariant(valden.id, valdenJacket.id, { color: "Obsidian" });
-    await createVariant(solenne.id, solenneJacket.id, { color: "Copper" });
-    await createProductsWithCodes(solenne.id, ["BR001", "BR002"]);
+    const [valdenVariant] = await createProductWithSkus(valden.id, { code: "OPP029" }, ["OPP029-A"]);
+    await createProductWithSkus(solenne.id, { code: "OPP029" }, ["OPP029-A", "OPP029-B"]);
 
     const { body } = await getJson("/api/brands/valden/products");
 
-    expect(body.data).toMatchObject([
-      { id: valdenJacket.id, code: "OPP029", variantCount: 1, colors: ["Obsidian"] },
-    ]);
+    expect(body.data).toMatchObject([{ id: valdenVariant.id, sku: "OPP029-A" }]);
     expect(body.pagination.total).toBe(1);
   });
 

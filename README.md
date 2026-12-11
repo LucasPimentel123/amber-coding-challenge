@@ -30,8 +30,8 @@ Useful endpoints:
 - http://localhost:3000/api/brands: brands available to switch between
 - http://localhost:3000/api/brands/valden/products?page=1&pageSize=25: a brand's product catalog
 
-Products are listed in code order. Each one summarizes its variants (count, colors, sizes). An unknown
-brand answers `404`.
+Each product variant (SKU) is one row, ordered by product name, with its parent code, color and size.
+An unknown brand answers `404`.
 
 Code changes reload automatically (the source folders are mounted into the containers).
 

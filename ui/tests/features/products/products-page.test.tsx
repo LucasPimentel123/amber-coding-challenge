@@ -15,7 +15,19 @@ import { renderApp } from "../../support/render-app";
 import { server } from "../../support/server";
 
 const jacket = aProduct();
-const unnamed = aProduct({ id: "product-as", code: "as", name: null, colors: [], sizes: [] });
+const unnamed = aProduct({
+  id: "variant-as-dwd-30-24",
+  sku: "as-DWD-30-24",
+  parentCode: "as",
+  name: null,
+});
+const cap = aProduct({
+  id: "variant-oji001-obs",
+  sku: "OJI001-OBS",
+  parentCode: "OJI001",
+  name: "Insulated Peak Cap",
+  size: null,
+});
 
 function productRows() {
   const table = within(screen.getByRole("region", { name: "Products" })).getByRole("table");
@@ -43,6 +55,21 @@ describe("Products page", () => {
         param: { brandSlug: "valden" },
         query: { page: "1", pageSize: String(PRODUCTS_PAGE_SIZE) },
       },
+    ]);
+  });
+
+  it("shows each variant with its color, size, parent code and SKU", async () => {
+    server.use(
+      brandsHandler(),
+      productsHandler(() => aProductsPage({ products: [jacket, cap] })),
+    );
+
+    renderApp("/valden/products");
+
+    await screen.findByText("Relaxed Denim Jacket");
+    expect(productRows().map((row) => row.textContent)).toEqual([
+      "Relaxed Denim JacketObsidian36-26OPP029OPP029-OBS-36-26",
+      "Insulated Peak CapObsidian—OJI001OJI001-OBS",
     ]);
   });
 

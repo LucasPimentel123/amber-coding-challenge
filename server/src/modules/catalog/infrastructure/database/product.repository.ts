@@ -1,20 +1,20 @@
-import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { PageSlice } from "../../../../shared/domain/types/page";
 import type BrandScopedDatabase from "../../../../shared/infrastructure/database/brand-scoped-database";
 import type { ProductRepository } from "../../domain/repositories/product.repository.interface";
-import type { ProductSummary } from "../../domain/types/product";
+import type { ProductVariant } from "../../domain/types/product";
 import { products, productVariants } from "./catalog.schema";
 
-const summaryColumns = {
-  id: products.id,
-  code: products.code,
+const variantColumns = {
+  id: productVariants.id,
+  sku: productVariants.sku,
+  parentCode: products.code,
   name: products.name,
-  variantCount: sql<number>`count(${productVariants.id})::int`,
-  colors: sql<string[]>`coalesce(array_agg(DISTINCT ${productVariants.color} ORDER BY ${productVariants.color}) FILTER (WHERE ${isNotNull(productVariants.color)}), '{}')`,
-  sizes: sql<string[]>`coalesce(array_agg(DISTINCT ${productVariants.size}) FILTER (WHERE ${isNotNull(productVariants.size)}), '{}')`,
+  color: productVariants.color,
+  size: productVariants.size,
 };
 
-interface FindSummariesInput {
+interface FindVariantsInput {
   brandId: string;
   limit: number;
   offset: number;
@@ -23,28 +23,27 @@ interface FindSummariesInput {
 export default class DrizzleProductRepository implements ProductRepository {
   constructor(private readonly database: BrandScopedDatabase) {}
 
-  findSummaries({ brandId, limit, offset }: FindSummariesInput): Promise<PageSlice<ProductSummary>> {
+  findVariants({ brandId, limit, offset }: FindVariantsInput): Promise<PageSlice<ProductVariant>> {
     return this.database.run({
       brandId,
       work: async (tx) => {
-        const ofBrand = eq(products.brandId, brandId);
+        const ofBrand = eq(productVariants.brandId, brandId);
         const [items, total] = await Promise.all([
           tx
-            .select(summaryColumns)
-            .from(products)
-            .leftJoin(
-              productVariants,
+            .select(variantColumns)
+            .from(productVariants)
+            .innerJoin(
+              products,
               and(
-                eq(productVariants.brandId, products.brandId),
-                eq(productVariants.productId, products.id),
+                eq(products.brandId, productVariants.brandId),
+                eq(products.id, productVariants.productId),
               ),
             )
             .where(ofBrand)
-            .groupBy(products.id)
-            .orderBy(asc(products.code))
+            .orderBy(asc(products.name), asc(products.code), asc(productVariants.sku))
             .limit(limit)
             .offset(offset),
-          tx.$count(products, ofBrand),
+          tx.$count(productVariants, ofBrand),
         ]);
         return { items, total };
       },

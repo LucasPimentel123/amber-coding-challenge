@@ -1,4 +1,4 @@
-import type { LinkProps } from "@tanstack/react-router";
+import { type LinkProps, useMatchRoute } from "@tanstack/react-router";
 import { FileCheck, Layers, type LucideIcon, MessagesSquare } from "lucide-react";
 
 import { QuoteSheet } from "@/components/icons/quote-sheet";
@@ -15,7 +15,7 @@ export interface ComingSoonCopy {
 export interface NavSection {
   id: SectionId;
   label: string;
-  to: LinkProps["to"];
+  to: Extract<LinkProps["to"], `/$brandSlug/${string}`>;
   icon: LucideIcon;
   ai?: boolean;
   comingSoon?: ComingSoonCopy;
@@ -25,13 +25,13 @@ export const navSections: readonly NavSection[] = [
   {
     id: "products",
     label: "Products",
-    to: "/products",
+    to: "/$brandSlug/products",
     icon: Layers,
   },
   {
     id: "quotes",
     label: "Quotes",
-    to: "/quotes",
+    to: "/$brandSlug/quotes",
     icon: QuoteSheet,
     comingSoon: {
       description: "Supplier quotes uploaded by your team",
@@ -43,7 +43,7 @@ export const navSections: readonly NavSection[] = [
   {
     id: "negotiations",
     label: "Negotiations",
-    to: "/negotiations",
+    to: "/$brandSlug/negotiations",
     icon: MessagesSquare,
     ai: true,
     comingSoon: {
@@ -56,7 +56,7 @@ export const navSections: readonly NavSection[] = [
   {
     id: "orders",
     label: "Orders",
-    to: "/orders",
+    to: "/$brandSlug/orders",
     icon: FileCheck,
     comingSoon: {
       description: "Purchase orders your brand has issued",
@@ -73,4 +73,9 @@ export function getNavSection(id: SectionId): NavSection {
     throw new Error(`Unknown navigation section: ${id}`);
   }
   return section;
+}
+
+export function useActiveSection(): NavSection | undefined {
+  const matchRoute = useMatchRoute();
+  return navSections.find((section) => matchRoute({ to: section.to, fuzzy: true }));
 }

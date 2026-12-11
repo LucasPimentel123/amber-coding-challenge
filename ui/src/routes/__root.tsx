@@ -1,35 +1,34 @@
-import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
-import { SearchX } from "lucide-react";
+import type { QueryClient } from "@tanstack/react-query";
+import {
+  createRootRouteWithContext,
+  type ErrorComponentProps,
+  Outlet,
+  useRouter,
+} from "@tanstack/react-router";
 
-import { EmptyState } from "@/components/feedback/empty-state";
-import { AppShell } from "@/components/layout/app-shell";
-import { Button } from "@/components/ui/button";
+import { ErrorState } from "@/components/feedback/error-state";
+import { NotFound } from "@/components/feedback/not-found";
+import { describeError } from "@/lib/api/client";
 
-export const Route = createRootRoute({
-  component: RootLayout,
-  notFoundComponent: NotFound,
-});
-
-function RootLayout() {
-  return (
-    <AppShell>
-      <Outlet />
-    </AppShell>
-  );
+export interface RouterContext {
+  queryClient: QueryClient;
 }
 
-function NotFound() {
+export const Route = createRootRouteWithContext<RouterContext>()({
+  component: Outlet,
+  notFoundComponent: NotFound,
+  errorComponent: RootError,
+});
+
+function RootError({ error }: ErrorComponentProps) {
+  const router = useRouter();
+
   return (
-    <div className="flex flex-1 items-center justify-center">
-      <EmptyState
-        icon={SearchX}
-        title="Page not found"
-        description="This page doesn’t exist or has moved."
-      >
-        <Button asChild variant="outline" className="mt-2">
-          <Link to="/products">Go to products</Link>
-        </Button>
-      </EmptyState>
-    </div>
+    <ErrorState
+      className="flex min-h-svh flex-1 items-center justify-center"
+      title="Something went wrong"
+      description={describeError(error)}
+      onRetry={() => void router.invalidate()}
+    />
   );
 }

@@ -88,6 +88,30 @@ eligibility: `domain/rules`. It is "first this, then that": a use case. It impor
   `tests/integration/`: real Postgres, for repositories, tenancy and concurrency. `tests/evals/`: real
   LLM, outside CI.
 
+## Code quality
+
+These apply to every file, scripts included (`push.ts`, `seed/`).
+
+- **One level of abstraction per function.** A function either orchestrates named steps or does one
+  step. If it both decides the order and builds SQL or parses input, split it. The orchestrator
+  should read like a list of what happens.
+- **Derive once, reuse.** A composite key, a parsed field or a format (`${brandId}:${code}`) comes from
+  one function or constant. Never rebuild it inline in a second place, and never compute the same
+  derived value twice for the same input.
+- **No non-null assertions (`!`) on lookups.** If a missing value is a bug, fetch it with a helper that
+  throws and says what was missing.
+- **No magic numbers or duplicated shapes.** Counts, header strings and offsets are derived from one
+  constant (e.g. a columns array), not repeated by hand next to the type they describe.
+- **Validate external input at the boundary and fail loudly.** Files, CSV rows and API payloads are
+  checked where they enter, and the error names where the problem is (file, line, field). Reject what
+  the parser can't handle instead of parsing it wrong.
+- **Names say what a thing is.** When two imports collide, rename the one you alias to a descriptive
+  name (`pgClient`), not a vague prefix (`rawSql`).
+- **Side effects that report success run after the commit**, not inside the transaction.
+- **Drizzle raw SQL skips `casing`.** Inside `sql`/`sql.raw` (e.g. `excluded.<column>` in
+  `onConflictDoUpdate`), column names are not converted to snake_case. Derive them from the table's
+  typed keys, never as hand-written strings.
+
 ## Adding a feature
 
 1. `domain`: add the types and the rule (a pure function), with its unit test.

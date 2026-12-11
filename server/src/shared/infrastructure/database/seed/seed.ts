@@ -1,9 +1,6 @@
-/**
- * Loads brands and the product catalog from products.csv (the challenge's source of truth).
- * Idempotent: rows are upserted by business key, so it runs on every server start.
- */
 import { sql as rawSql } from "drizzle-orm";
 import { db, sql } from "..";
+import { splitSku } from "../../../../modules/catalog/domain/rules/sku";
 import { brands, products, productVariants } from "../schema";
 
 const CSV_PATH = new URL("./products.csv", import.meta.url);
@@ -17,7 +14,6 @@ function parseCsv(text: string): CatalogRow[] {
     throw new Error(`Unexpected products.csv header: ${header}`);
   }
   return lines.map((line, i) => {
-    // The file has no quoted fields, so a plain split is enough. Fail loudly if that changes.
     const fields = line.split(",");
     if (fields.length !== 4) {
       throw new Error(`products.csv line ${i + 2}: expected 4 fields, got ${fields.length}`);
@@ -25,12 +21,6 @@ function parseCsv(text: string): CatalogRow[] {
     const [brand, sku, name, color] = fields.map((f) => f.trim());
     return { brand, sku, name, color };
   });
-}
-
-/** `OPP029-ICB-36-26` → code `OPP029`, size `36-26`. `OJI001-OBS` → size null. */
-function splitSku(sku: string) {
-  const [code, , ...size] = sku.split("-");
-  return { code, size: size.length > 0 ? size.join("-") : null };
 }
 
 function brandName(slug: string) {
@@ -49,7 +39,6 @@ async function seed() {
   const rows = parseCsv(await Bun.file(CSV_PATH).text());
 
   await db.transaction(async (tx) => {
-    // Brands
     const brandSlugs = [...new Set(rows.map((r) => r.brand))];
     const brandRows = await tx
       .insert(brands)
@@ -61,7 +50,6 @@ async function seed() {
       .returning({ id: brands.id, slug: brands.slug });
     const brandIdBySlug = new Map(brandRows.map((b) => [b.slug, b.id]));
 
-    // Products (styles): one per (brand, code). Every SKU of a style shares its name.
     const productByKey = new Map<string, { brandId: string; code: string; name: string | null }>();
     for (const row of rows) {
       const brandId = brandIdBySlug.get(row.brand)!;
@@ -89,7 +77,6 @@ async function seed() {
       for (const p of inserted) productIdByKey.set(`${p.brandId}:${p.code}`, p.id);
     }
 
-    // Variants (SKUs)
     const variants = rows.map((row) => {
       const brandId = brandIdBySlug.get(row.brand)!;
       const { code, size } = splitSku(row.sku);

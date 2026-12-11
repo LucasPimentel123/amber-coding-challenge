@@ -1,10 +1,5 @@
-/**
- * Syncs the database schema with the Drizzle schema (no migrations, see Decisions.md 004).
- *
- * Wraps `drizzle-kit push` because the CLI exits with code 0 even when a statement fails or it needs
- * an interactive prompt (there is no TTY in the container). Without this wrapper the server would
- * start and seed on top of a half-applied schema.
- */
+// `drizzle-kit push` exits with code 0 even when a statement fails or when it stops at an interactive
+// prompt, which it cannot show in the container (no TTY).
 const proc = Bun.spawn(["bunx", "drizzle-kit", "push", "--force"], {
   stdin: "ignore",
   stdout: "pipe",

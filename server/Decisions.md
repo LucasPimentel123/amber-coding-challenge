@@ -58,3 +58,32 @@ Revisit if a brand with different variant dimensions is added, or if the catalog
 move to generic options is mechanical. It turns `color`/`size` into `options jsonb` and doesn't touch
 any foreign key, because other tables reference `product_variants.id`.
 
+## 002: Server architecture (modular monolith with Clean Architecture layers)
+
+**Status:** Adopted. The structure is in place from V1; the modules fill in as the roadmap advances.
+
+### Context
+
+Three facts about this project shaped the choice:
+
+- Most of the business rules in the roadmap are deterministic (SKU matching, offer validation,
+  negotiation turns and termination, eligibility and ranking, PO totals), but they are surrounded by
+  non-deterministic or external I/O: LLM agents, a messy XLSX file, Postgres.
+- The volatile side is the AI. The LLM provider and the orchestration are still open, while Postgres
+  and Drizzle are settled. The abstraction effort should go where change is expected.
+- The challenge ends with an interview that walks through the code.
+
+### Decision
+
+- **One module per domain** (`catalog`, `quotations`, `negotiations`, `purchase-orders`), each with the
+  same four layers: `domain`, `application`, `infrastructure`, `interfaces`. Dependencies point to
+  `domain`. The layers are described in [AGENTS.md](AGENTS.md).
+- **Functional core, imperative shell.** Business decisions are pure functions in `domain/rules`,
+  tested without mocks. Everything that does I/O is a class with constructor injection.
+- **AI proposes, the domain decides.** LLM output is treated as untrusted input and goes through a
+  domain rule before it becomes state. The 60% capacity limit, for example, is enforced by a rule and
+  not by a prompt, and the ranking is computed while the LLM only writes the explanation.
+- **Dependency injection by hand.** One `<module>.module.ts` per module builds every instance once,
+  and `app.ts` mounts the modules.
+- **Hono RPC for the UI.** Routes are chained Hono apps with inline handlers, so the UI client is
+  typed from `AppType` with no hand-written contract.

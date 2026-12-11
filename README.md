@@ -19,7 +19,7 @@ docker compose up --build
 Then open http://localhost:5173.
 
 On startup the server syncs the database schema (Drizzle) and seeds brands and the product catalog
-from `server/src/db/seed/products.csv`. Both steps are idempotent, so restarts are safe. There are no
+from `server/src/shared/infrastructure/database/seed/products.csv`. Both steps are idempotent, so restarts are safe. There are no
 migrations: if a schema change can't be applied, reset the database with `docker compose down -v`.
 See [server/Decisions.md](server/Decisions.md).
 

@@ -1,0 +1,99 @@
+# Server
+
+Bun + Hono + Drizzle (Postgres). A modular monolith: one folder per domain module, and the same four
+Clean Architecture layers inside each one. The reasoning is in [Decisions.md](Decisions.md) (002).
+
+## Layout
+
+```
+src/
+├── server.ts                      # entry point
+├── app.ts                         # composition root: global middlewares, mounts each module, exports AppType
+├── modules/<module>/
+│   ├── <module>.module.ts         # wiring: new repositories → services → use cases → routes
+│   ├── domain/
+│   │   ├── types/                 # business types
+│   │   ├── rules/                 # pure functions: the business decisions
+│   │   ├── repositories/          # <name>.repository.interface.ts
+│   │   └── services/              # interfaces of external services
+│   ├── application/
+│   │   ├── use-cases/             # <verb-noun>.usecase.ts: one class, one execute()
+│   │   └── services/              # <name>.service.ts: steps reused by use cases (e.g. prompt + LLM call)
+│   ├── infrastructure/
+│   │   └── database/              # <module>.schema.ts (Drizzle tables), <name>.repository.ts
+│   └── interfaces/
+│       └── http/                  # <module>.routes.ts, requests/<name>.request.ts (Zod)
+└── shared/                        # same layers, for what no single module owns
+    ├── infrastructure/database/   # db client, schema barrel, push, seed
+    └── interfaces/http/           # health routes, global middlewares
+```
+
+Modules follow the roadmap: `catalog` (brands and products) exists; `quotations`, `negotiations` and
+`purchase-orders` come next. Create a folder only when it gets its first file.
+
+## What each layer does
+
+Dependencies point inward: `interfaces → application → domain ← infrastructure`.
+
+- **domain** imports nothing from the other layers and no I/O library (no Drizzle, Hono or LLM SDK).
+  `rules/` holds every business decision as a pure function: data in, data out, no `await`. Time and
+  ids come in as parameters. Rules are imported directly, never injected and never mocked.
+- **application** imports only `domain`. A use case is a class that receives its dependencies in the
+  constructor, typed by domain interfaces, and exposes a single `execute(brandId, input)`. It sets the
+  order of the steps (load, decide with a rule, persist) and knows nothing about HTTP or Drizzle.
+- **infrastructure** implements the domain interfaces. It is the only place that touches Drizzle, an
+  LLM SDK or a file parser. A repository receives `db` in its constructor.
+- **interfaces** is Hono: validate the request with Zod, call one use case, return the status. No
+  business rule and no database access here.
+- **`<module>.module.ts`** is the only place that calls `new` on concrete classes. It builds one
+  instance of each and returns `{ routes }` (plus background runners, when a module has them).
+
+Where does this code go? It has `await`: not `domain`. It is an `if` about price, quantity, status or
+eligibility: `domain/rules`. It is "first this, then that": a use case. It imports Drizzle or an SDK:
+`infrastructure`. It mentions a status code: `interfaces`.
+
+## Conventions
+
+- **Classes for I/O, functions for rules.** Anything that does I/O is a class with constructor
+  injection (`private readonly`), one per file, `export default class`. Pure rules are exported functions.
+- **Tenancy.** `brandId` is the first argument of every `execute` and of every repository method over
+  brand-scoped data, and every such query filters by it. Brand data must never leak across brands.
+- **Routes, not controllers (Hono RPC).** `<module>.routes.ts` exports a function that receives the
+  use cases and returns a chained `new Hono()` with inline handlers. `app.ts` mounts it with a chained
+  `.route()`, which is what makes `AppType` type the UI client. Controller classes break that inference.
+- **AI proposes, the domain decides.** LLM output is untrusted input: it goes through a `domain/rules`
+  function before it becomes state. Prompts live in the module's `application/`. LLM calls go through
+  one interface (`shared/domain/services/llm.service.ts`) with a class per provider in
+  `shared/infrastructure/llm/`.
+- **Errors.** Throw domain exceptions from `shared/exceptions/` (not found, conflict, business rule).
+  They carry no HTTP status; only the global error handler maps them to one.
+- **Between modules.** Dependencies follow the business flow: `catalog ← quotations ← negotiations ←
+  purchase-orders`. A module may use another module's domain types and interfaces; only a
+  `*.module.ts` instantiates another module's concrete class.
+- **Drizzle schemas.** `drizzle-kit push` runs on every start, and two of its behaviors (0.31) make it
+  report a false diff that stops the server from starting. Auto-generated constraint names keep
+  camelCase keys even with `casing: "snake_case"`, so name every constraint and index explicitly, in
+  snake_case. Composite keys are read back in table column order, so `brand_id` is the first column of
+  every brand-scoped table. For tenancy, a brand-scoped parent table adds `UNIQUE (brand_id, id)` and
+  its children reference it with a composite foreign key `(brand_id, parent_id)`, so the database
+  itself rejects a row that points at another brand's data.
+- **`shared/` never imports from `modules/`**, except `shared/infrastructure/database`: the schema
+  barrel and the seed must know every module's tables.
+- **Files.** kebab-case with the role as suffix: `.usecase.ts`, `.service.ts`, `.repository.ts`,
+  `.repository.interface.ts`, `.schema.ts` (Drizzle), `.request.ts` (Zod), `.routes.ts`, `.module.ts`,
+  `.middleware.ts`. Use relative imports, not tsconfig path aliases: the UI type-imports `AppType`
+  from this package and aliases would not resolve there.
+- **Tests.** In `tests/`, mirroring `src/`. `tests/unit/`: rules without mocks; use cases with mocked
+  interfaces injected through the constructor (mock factories in `tests/unit/__mocks__/*.mocks.ts`).
+  `tests/integration/`: real Postgres, for repositories, tenancy and concurrency. `tests/evals/`: real
+  LLM, outside CI.
+
+## Adding a feature
+
+1. `domain`: add the types and the rule (a pure function), with its unit test.
+2. `domain`: declare the interface for any I/O the use case needs.
+3. `application`: write the use case.
+4. `infrastructure`: implement the interface. A new table goes in `<module>.schema.ts` and is
+   re-exported from `shared/infrastructure/database/schema.ts`.
+5. `interfaces/http`: add the request schema and the route.
+6. Wire it in `<module>.module.ts`. A new module is also mounted in `app.ts`.

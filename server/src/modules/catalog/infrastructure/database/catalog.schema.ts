@@ -8,11 +8,11 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Catalog model: see server/Decisions.md (001 to 004).
-//
-// Conventions for brand-scoped tables (they keep `drizzle-kit push` free of false diffs, see 004):
-// - `brand_id` is the first column, so composite keys `(brand_id, …)` follow table order.
-// - Constraint and index names are explicit and snake_case.
+// Two `drizzle-kit push` (0.31) behaviors make it report a false diff on every start:
+// - Auto-generated constraint names keep camelCase keys even with `casing: "snake_case"`, so every
+//   constraint and index here is named explicitly.
+// - Composite keys are read back in table column order, not in declaration order, so `brand_id` is the
+//   first column of every brand-scoped table.
 
 const timestamps = {
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -34,7 +34,6 @@ export const brands = pgTable("brands", {
   ...timestamps,
 });
 
-/** A product style, e.g. `OPP029` "Summit Light Insulated Pant". */
 export const products = pgTable(
   "products",
   {
@@ -46,12 +45,10 @@ export const products = pgTable(
   },
   (t) => [
     unique("products_brand_id_code_key").on(t.brandId, t.code),
-    // Target for composite foreign keys that keep children in the same brand.
     unique("products_brand_id_id_key").on(t.brandId, t.id),
   ],
 );
 
-/** A sellable SKU of a product, e.g. `OPP029-ICB-36-26`. */
 export const productVariants = pgTable(
   "product_variants",
   {
@@ -65,9 +62,7 @@ export const productVariants = pgTable(
   },
   (t) => [
     unique("product_variants_brand_id_sku_key").on(t.brandId, t.sku),
-    // Target for composite foreign keys from future brand-scoped children (quotation items, PO lines).
     unique("product_variants_brand_id_id_key").on(t.brandId, t.id),
-    // The product must belong to the same brand as the variant.
     foreignKey({
       name: "product_variants_product_fk",
       columns: [t.brandId, t.productId],

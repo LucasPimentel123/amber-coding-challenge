@@ -14,7 +14,7 @@ recommends the best offer, and the brand converts it into a Purchase Order.
 
 ## Layout
 
-- `server/`: API (Bun + Hono, Postgres)
+- `server/`: API (Bun + Hono, Postgres). Read [server/AGENTS.md](server/AGENTS.md) before changing it.
 - `ui/`: web app (Vite + React)
 - `docker-compose.yml`: runs db, server and ui together.
 
@@ -25,3 +25,7 @@ recommends the best offer, and the brand converts it into a Purchase Order.
 - The backend is a modular monolith: one API, one database, organized by domain module.
 - Keep changes scoped to the issue being worked on; discuss before making architecture decisions
   that aren't settled yet (e.g. LLM provider, orchestration).
+- Comments: write one only for information that cannot be inferred from the codebase itself, such as
+  the behavior of an external component that isn't documented. Otherwise the code is the source of
+  information: no comments that restate the code, label sections, or repeat what the docs in this repo
+  already say.

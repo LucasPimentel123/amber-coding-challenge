@@ -15,7 +15,9 @@ Reserve 🔴 Important for findings that would break behavior:
   mounted outside `BRAND_SCOPE_PATH` (`/api/brands/:brandSlug`, behind the `brandScope` middleware) or
   reading the brand from the `brandSlug` path param instead of `c.var.brand`, or a brand-scoped child
   table without the composite foreign key `(brand_id, parent_id)` to a parent with
-  `UNIQUE (brand_id, id)`.
+  `UNIQUE (brand_id, id)`, a brand-scoped table without `brandIsolationPolicy(t.brandId)`, or a
+  repository over brand-scoped data that queries `db` directly instead of
+  `BrandScopedDatabase.run({ brandId, work })`.
 - **A state-changing operation is not idempotent.** Every operation that changes state (seed, upload
   and extraction, matching confirmation, negotiation turns and runners, PO issuing, retried LLM calls)
   must converge to the correct state however many times it runs and wherever the previous run

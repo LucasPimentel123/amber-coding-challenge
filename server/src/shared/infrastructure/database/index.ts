@@ -12,3 +12,5 @@ export const sql = postgres(databaseUrl);
 export const db = drizzle(sql, { schema, casing: "snake_case" });
 
 export type Db = typeof db;
+
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];

@@ -7,6 +7,7 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
+import { brandIsolationPolicy } from "../../../../shared/infrastructure/database/brand-isolation";
 
 // Two `drizzle-kit push` (0.31) behaviors make it report a false diff on every start:
 // - Auto-generated constraint names keep camelCase keys even with `casing: "snake_case"`, so every
@@ -46,6 +47,7 @@ export const products = pgTable(
   (t) => [
     unique("products_brand_id_code_key").on(t.brandId, t.code),
     unique("products_brand_id_id_key").on(t.brandId, t.id),
+    brandIsolationPolicy(t.brandId),
   ],
 );
 
@@ -69,6 +71,7 @@ export const productVariants = pgTable(
       foreignColumns: [products.brandId, products.id],
     }).onDelete("restrict"),
     index("product_variants_product_id_idx").on(t.productId),
+    brandIsolationPolicy(t.brandId),
   ],
 );
 

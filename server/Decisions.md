@@ -87,3 +87,54 @@ Three facts about this project shaped the choice:
   and `app.ts` mounts the modules.
 - **Hono RPC for the UI.** Routes are chained Hono apps with inline handlers, so the UI client is
   typed from `AppType` with no hand-written contract.
+
+## 003: Brand tenancy (application filter, row-level security as the floor)
+
+**Status:** V1 (issue #4)
+
+### Context
+
+The catalog, and every table the later versions add, holds the data of several brands. A request runs
+for one active brand, resolved from the `brandSlug` in the URL. The challenge has no login, so the active
+brand is a choice of the user, not a permission.
+
+In production, Amber uses two layers: scoping in Hono and Drizzle is the primary defense, and Postgres
+row-level security (RLS) on Supabase is the floor, keyed by `auth.uid()` from the Supabase Auth JWT.
+
+### Decision
+
+The same two layers, without the auth part:
+
+- **Application filter (primary).** The `brandScope` middleware resolves the slug and answers 404 for an
+  unknown brand. Use cases and repositories take a required `brandId`, and every query over brand-scoped
+  data filters by it.
+- **RLS (floor).** Every brand-scoped table has a `brand_isolation` policy:
+  `brand_id = nullif(current_setting('app.brand_id', true), '')::uuid`, for reads and writes.
+  `BrandScopedDatabase.run({ brandId, work })` opens a transaction that switches to the `amber_app`
+  role and sets `app.brand_id`, both with `set_config(..., true)`, so nothing outlives the transaction
+  on a pooled connection. Without an active brand, the policy matches no row.
+- The connection user (`POSTGRES_USER`) is a superuser, which bypasses RLS even with `FORCE ROW LEVEL
+  SECURITY`, hence the switch to `amber_app`, a `NOLOGIN` role with DML grants only. The seed and the
+  test setup keep running as the connection user.
+- An integration test checks that every table with a `brand_id` column has RLS enabled and the policy,
+  so a new table can't ship without it.
+
+What RLS protects here is a programming error: a query that forgets the `brand_id` filter still can't
+read or write another brand's rows. It doesn't stop a user from opening another brand, because there are
+no users yet. With auth, the policy would read the brand from the user's session instead.
+
+### Alternatives considered
+
+- **Application filter only.** Simpler, but a single missing `WHERE` leaks data, and nothing below the
+  repository would notice.
+- **`auth.uid()` as in production.** Needs Supabase Auth or an equivalent JWT, which the challenge
+  doesn't have.
+- **A transaction per request.** It would hold a connection and a transaction open during the LLM calls
+  of the negotiation (V4). The transaction lasts one repository call instead.
+
+### Cost
+
+One `BEGIN`, one `set_config` statement and one `COMMIT` per brand-scoped repository call, and an
+equality on the first column of the `(brand_id, ...)` indexes. `drizzle-kit push` (0.31) can't manage
+the policy expressions, so `push.ts` creates the role, grants it, and applies the expressions after
+the push.

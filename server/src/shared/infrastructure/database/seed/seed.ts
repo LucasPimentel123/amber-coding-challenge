@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
-import { db, sql as pgClient } from "..";
+import { db, sql as pgClient, type Tx } from "..";
 import { splitSku } from "../../../../modules/catalog/domain/rules/sku";
 import { brands, products, productVariants } from "../schema";
 
@@ -9,7 +9,6 @@ const CSV_COLUMNS = ["brand", "sku", "name", "color"] as const;
 const FIRST_DATA_LINE = 2;
 const BATCH_SIZE = 1000;
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type CsvRow = Record<(typeof CSV_COLUMNS)[number], string>;
 type CatalogRow = CsvRow & ReturnType<typeof splitSku>;
 type NewProduct = typeof products.$inferInsert;

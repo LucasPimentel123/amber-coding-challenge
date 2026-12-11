@@ -30,8 +30,8 @@ Useful endpoints:
 - http://localhost:3000/api/brands: brands available to switch between
 - http://localhost:3000/api/brands/valden/products?page=1&pageSize=25: a brand's product catalog
 
-The brand and product endpoints are typed contracts for now and answer `501 Not Implemented` until
-their implementation lands (issues #4 and #5).
+Products are listed in code order. Each one summarizes its variants (count, colors, sizes). An unknown
+brand answers `404`.
 
 Code changes reload automatically (the source folders are mounted into the containers).
 

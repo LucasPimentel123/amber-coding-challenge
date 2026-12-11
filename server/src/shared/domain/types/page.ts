@@ -12,3 +12,8 @@ export interface Page<T> {
   items: T[];
   pagination: Pagination;
 }
+
+export interface PageSlice<T> {
+  items: T[];
+  total: number;
+}

@@ -1,8 +1,10 @@
-import { NotImplementedException } from "../../../../shared/exceptions/not-implemented.exception";
+import type { BrandRepository } from "../../domain/repositories/brand.repository.interface";
 import type { Brand } from "../../domain/types/brand";
 
 export default class ListBrandsUseCase {
-  async execute(): Promise<Brand[]> {
-    throw new NotImplementedException("Listing brands");
+  constructor(private readonly brands: BrandRepository) {}
+
+  execute(): Promise<Brand[]> {
+    return this.brands.list();
   }
 }

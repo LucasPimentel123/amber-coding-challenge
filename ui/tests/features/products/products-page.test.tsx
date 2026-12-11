@@ -138,7 +138,7 @@ describe("Products page", () => {
     );
     const { router, user } = renderApp("/valden/products");
 
-    expect(await screen.findByText(`Showing 1–${PRODUCTS_PAGE_SIZE} of ${total} products`));
+    expect(await screen.findByText(`Showing 1–${PRODUCTS_PAGE_SIZE} of ${total} variants`));
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Next page" }));

@@ -1,5 +1,11 @@
 import { sql as pgClient } from ".";
-import { applyPolicyExpressions, ensureAppRole, grantAppRole } from "./row-level-security";
+import { APP_ROLE } from "./brand-isolation";
+import {
+  applyPolicyExpressions,
+  assertRoleIsSubjectToRls,
+  ensureRole,
+  grantTableAccess,
+} from "./row-level-security";
 
 // `drizzle-kit push` exits with code 0 even when a statement fails or when it stops at an interactive
 // prompt, which it cannot show in the container (no TTY).
@@ -26,10 +32,12 @@ async function drizzleKitPush() {
 }
 
 try {
-  await ensureAppRole();
+  const appRole = { client: pgClient, role: APP_ROLE };
+  await ensureRole(appRole);
   await drizzleKitPush();
-  await grantAppRole();
+  await grantTableAccess(appRole);
   await applyPolicyExpressions();
+  await assertRoleIsSubjectToRls(appRole);
 } finally {
   await pgClient.end();
 }

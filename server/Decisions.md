@@ -116,6 +116,9 @@ The same two layers, without the auth part:
 - The connection user (`POSTGRES_USER`) is a superuser, which bypasses RLS even with `FORCE ROW LEVEL
   SECURITY`, hence the switch to `amber_app`, a `NOLOGIN` role with DML grants only. The seed and the
   test setup keep running as the connection user.
+- `push.ts` stops the start if `amber_app` could bypass the policies: a superuser, `BYPASSRLS`, or the
+  owner of a brand-scoped table (or a member of the owner), for example when `POSTGRES_USER` is set to
+  `amber_app`. Creating the role is safe when several setups start at the same time.
 - An integration test checks that every table with a `brand_id` column has RLS enabled and the policy,
   so a new table can't ship without it.
 

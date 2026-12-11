@@ -39,7 +39,8 @@ Dependencies point inward: `interfaces → application → domain ← infrastruc
   `rules/` holds every business decision as a pure function: data in, data out, no `await`. Time and
   ids come in as parameters. Rules are imported directly, never injected and never mocked.
 - **application** imports only `domain`. A use case is a class that receives its dependencies in the
-  constructor, typed by domain interfaces, and exposes a single `execute(brandId, input)`. It sets the
+  constructor, typed by domain interfaces, and exposes a single `execute({ brandId, ... })` that takes
+  one object argument. It sets the
   order of the steps (load, decide with a rule, persist) and knows nothing about HTTP or Drizzle.
 - **infrastructure** implements the domain interfaces. It is the only place that touches Drizzle, an
   LLM SDK or a file parser. A repository receives `db` in its constructor.
@@ -56,8 +57,11 @@ eligibility: `domain/rules`. It is "first this, then that": a use case. It impor
 
 - **Classes for I/O, functions for rules.** Anything that does I/O is a class with constructor
   injection (`private readonly`), one per file, `export default class`. Pure rules are exported functions.
-- **Tenancy.** `brandId` is the first argument of every `execute` and of every repository method over
-  brand-scoped data, and every such query filters by it. Brand data must never leak across brands.
+- **Object args.** Functions and methods take one object argument, not positional ones, so call sites
+  name every value. Skip it only on hot paths (per-row parsing in a tight loop).
+- **Tenancy.** `brandId` is a required field of the object argument of every `execute` and of every
+  repository method over brand-scoped data, and every such query filters by it. Brand data must never
+  leak across brands.
 - **Routes, not controllers (Hono RPC).** `<module>.routes.ts` exports a function that receives the
   use cases and returns a chained `new Hono()` with inline handlers. `app.ts` mounts it with a chained
   `.route()`, which is what makes `AppType` type the UI client. Controller classes break that inference.
@@ -83,10 +87,12 @@ eligibility: `domain/rules`. It is "first this, then that": a use case. It impor
   `.repository.interface.ts`, `.schema.ts` (Drizzle), `.request.ts` (Zod), `.routes.ts`, `.module.ts`,
   `.middleware.ts`. Use relative imports, not tsconfig path aliases: the UI type-imports `AppType`
   from this package and aliases would not resolve there.
-- **Tests.** In `tests/`, mirroring `src/`. `tests/unit/`: rules without mocks; use cases with mocked
-  interfaces injected through the constructor (mock factories in `tests/unit/__mocks__/*.mocks.ts`).
-  `tests/integration/`: real Postgres, for repositories, tenancy and concurrency. `tests/evals/`: real
-  LLM, outside CI.
+- **Tests.** In `tests/`, mirroring `src/`. Don't mock what you can run: Postgres runs locally, so
+  nothing that talks to it is mocked. `tests/unit/`: rules, with no mocks. `tests/integration/`: use
+  cases, repositories, tenancy and concurrency against real Postgres, wired with the real
+  repositories. Only what can't run locally (the LLM provider, external services) is replaced, by a
+  fake class that implements the domain interface (`tests/integration/__fakes__/*.fakes.ts`).
+  `tests/evals/`: real LLM, outside CI.
 - **Running tests.** Vitest, with the `unit` and `integration` projects in `vitest.config.ts`
   (`bun run test`, `test:unit`, `test:integration`, `test:watch`). Import `describe`/`it`/`expect`
   from `vitest`; there are no globals. Integration tests run one file at a time against the database

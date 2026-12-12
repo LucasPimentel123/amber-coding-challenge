@@ -1,8 +1,8 @@
-import { sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { db, sql as pgClient, type Tx } from "..";
 import { splitSku } from "../../../../modules/catalog/domain/rules/sku";
-import { brands, products, productVariants } from "../schema";
+import { brands, products, productVariants, quoteLines } from "../schema";
 
 const CSV_PATH = new URL("./products.csv", import.meta.url);
 const CSV_COLUMNS = ["brand", "sku", "name", "color"] as const;
@@ -147,6 +147,21 @@ function upsertVariants(tx: Tx, items: NewVariant[]) {
   );
 }
 
+function backfillQuoteVariants({ tx, brandId }: { tx: Tx; brandId: string }) {
+  return tx
+    .update(quoteLines)
+    .set({ productVariantId: productVariants.id })
+    .from(productVariants)
+    .where(
+      and(
+        eq(quoteLines.brandId, brandId),
+        eq(productVariants.brandId, quoteLines.brandId),
+        isNull(quoteLines.productVariantId),
+        eq(productVariants.sku, quoteLines.quotedSku),
+      ),
+    );
+}
+
 async function seed() {
   const rows = parseCsv(await Bun.file(CSV_PATH).text());
 
@@ -154,6 +169,7 @@ async function seed() {
     const brandIdBySlug = await upsertBrands(tx, rows);
     const productIdByKey = await upsertProducts(tx, collectProducts(rows, brandIdBySlug));
     const variants = await upsertVariants(tx, buildVariants(rows, brandIdBySlug, productIdByKey));
+    for (const brandId of brandIdBySlug.values()) await backfillQuoteVariants({ tx, brandId });
     return { brands: brandIdBySlug.size, products: productIdByKey.size, variants: variants.length };
   });
 

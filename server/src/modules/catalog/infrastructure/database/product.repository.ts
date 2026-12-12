@@ -1,5 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { PageSlice } from "../../../../shared/domain/types/page";
+import type { Tx } from "../../../../shared/infrastructure/database";
 import type BrandScopedDatabase from "../../../../shared/infrastructure/database/brand-scoped-database";
 import type { ProductRepository } from "../../domain/repositories/product.repository.interface";
 import type { ProductVariant } from "../../domain/types/product";
@@ -14,6 +15,17 @@ const variantColumns = {
   size: productVariants.size,
 };
 
+export function selectVariants({ tx, brandId }: { tx: Tx; brandId: string }) {
+  return tx
+    .select(variantColumns)
+    .from(productVariants)
+    .innerJoin(
+      products,
+      and(eq(products.brandId, productVariants.brandId), eq(products.id, productVariants.productId)),
+    )
+    .where(eq(productVariants.brandId, brandId));
+}
+
 interface FindVariantsInput {
   brandId: string;
   limit: number;
@@ -27,23 +39,12 @@ export default class DrizzleProductRepository implements ProductRepository {
     return this.database.run({
       brandId,
       work: async (tx) => {
-        const ofBrand = eq(productVariants.brandId, brandId);
         const [items, total] = await Promise.all([
-          tx
-            .select(variantColumns)
-            .from(productVariants)
-            .innerJoin(
-              products,
-              and(
-                eq(products.brandId, productVariants.brandId),
-                eq(products.id, productVariants.productId),
-              ),
-            )
-            .where(ofBrand)
+          selectVariants({ tx, brandId })
             .orderBy(asc(products.name), asc(products.code), asc(productVariants.sku))
             .limit(limit)
             .offset(offset),
-          tx.$count(productVariants, ofBrand),
+          tx.$count(productVariants, eq(productVariants.brandId, brandId)),
         ]);
         return { items, total };
       },

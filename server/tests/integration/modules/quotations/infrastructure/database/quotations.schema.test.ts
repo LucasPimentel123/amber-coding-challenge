@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { db } from "../../../../../../src/shared/infrastructure/database";
 import { quotes } from "../../../../../../src/shared/infrastructure/database/schema";
-import { createBrand } from "../../../../__factories__/catalog.factories";
+import { createBrand, createProduct, createVariant } from "../../../../__factories__/catalog.factories";
 import {
   createQuote,
   createQuoteLine,
@@ -139,6 +139,19 @@ describe("extracted quotations", () => {
 });
 
 describe("quotation constraints", () => {
+  it("rejects a variant from another brand even when bypassing RLS", async () => {
+    const { id: brandId } = await createBrand();
+    const quote = await createQuote({ brandId });
+    const scenario = await createQuoteScenario({ brandId, quoteId: quote.id });
+    const other = await createBrand();
+    const product = await createProduct(other.id);
+    const variant = await createVariant(other.id, product.id);
+
+    await expect(
+      createQuoteLine({ brandId, scenarioId: scenario.id, productVariantId: variant.id }),
+    ).rejects.toMatchObject({ cause: { constraint_name: "quote_lines_product_variant_fk" } });
+  });
+
   it("requires unique positive positions within each quote and scenario", async () => {
     const { id: brandId } = await createBrand();
     const quote = await createQuote({ brandId });

@@ -1,4 +1,5 @@
 import type { PageRequest, Pagination } from "../../../../shared/domain/types/page";
+import type { ProductVariant } from "../../../catalog/domain/types/product";
 import type { QuotationStatus } from "../types/quotation-status";
 import type {
   VerifiedQuotation,
@@ -38,7 +39,7 @@ export interface QuotationRepository {
 type Positioned = { id: string; position: number };
 type StoredScenario = Positioned &
   Omit<VerifiedScenario, "lines"> & {
-    lines: (Positioned & VerifiedLine)[];
+    lines: (Positioned & VerifiedLine & { matchedVariant: ProductVariant | null })[];
   };
 
 export interface QuotationQueries {

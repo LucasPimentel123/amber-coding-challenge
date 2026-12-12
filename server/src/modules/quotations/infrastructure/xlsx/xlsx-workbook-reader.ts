@@ -13,16 +13,21 @@ import {
   readZipIndex,
   type ZipIndex,
 } from "./xlsx-container";
-import { type TextParts, WORKBOOK_PART, worksheetParts } from "./xlsx-package";
+import { type TextParts, WORKBOOK_PART, workbookContentType, worksheetParts } from "./xlsx-package";
 
 const MAX_TOKEN_IN_MESSAGE = 20;
+const XLSX_WORKBOOK_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
+const MACRO_ENABLED_WORKBOOK_TYPE = "application/vnd.ms-excel.sheet.macroenabled.main+xml";
 const SAVE_AS_XLSX = "Save it as an Excel Workbook (.xlsx) and upload it again.";
 
 export default class XlsxWorkbookReader implements WorkbookReader {
   read({ content }: { content: Uint8Array }): Workbook {
     assertWithinFileSize(content);
     assertIsXlsxPackage(content);
-    assertNumbersAreWellFormed(textPartsOf(content));
+    const parts = textPartsOf(content);
+    assertIsXlsxWorkbook(parts);
+    assertNumbersAreWellFormed(parts);
     return toWorkbook(parseSpreadsheet(content));
   }
 }
@@ -90,6 +95,18 @@ function textPartsOf(content: Uint8Array): TextParts {
   } catch (cause) {
     throw corruptedFileError({ cause });
   }
+}
+
+function assertIsXlsxWorkbook(parts: TextParts): void {
+  const contentType = workbookContentType(parts);
+  if (contentType === XLSX_WORKBOOK_TYPE) return;
+  throw new UnreadableFileException({
+    reason: "not_xlsx",
+    message:
+      contentType === MACRO_ENABLED_WORKBOOK_TYPE
+        ? `The file is a macro-enabled workbook (.xlsm). ${SAVE_AS_XLSX}`
+        : `The file is not an XLSX spreadsheet. ${SAVE_AS_XLSX}`,
+  });
 }
 
 function assertNumbersAreWellFormed(parts: TextParts): void {

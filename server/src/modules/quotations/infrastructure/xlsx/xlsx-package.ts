@@ -7,6 +7,8 @@ export interface WorksheetPart {
 
 export const WORKBOOK_PART = "xl/workbook.xml";
 const WORKBOOK_RELATIONSHIPS_PART = "xl/_rels/workbook.xml.rels";
+const CONTENT_TYPES_PART = "[Content_Types].xml";
+const WORKBOOK_PART_NAME = `/${WORKBOOK_PART}`;
 const WORKBOOK_FOLDER_URL = "file:///xl/";
 const ATTRIBUTE = /([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const XML_ENTITIES: Record<string, string> = {
@@ -16,6 +18,14 @@ const XML_ENTITIES: Record<string, string> = {
   quot: '"',
   apos: "'",
 };
+
+export function workbookContentType(parts: TextParts): string | null {
+  const overrides = elements({ xml: parts.get(CONTENT_TYPES_PART), name: "Override" });
+  const workbook = overrides.find(
+    (override) => override.get("PartName")?.toLowerCase() === WORKBOOK_PART_NAME,
+  );
+  return workbook?.get("ContentType")?.toLowerCase() ?? null;
+}
 
 export function worksheetParts(parts: TextParts): WorksheetPart[] {
   const targets = new Map(

@@ -1,5 +1,6 @@
 import { strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
+import * as XLSX from "xlsx";
 import { WORKBOOK_LIMITS } from "../../../../../../src/modules/quotations/domain/rules/workbook-limits";
 import type { Worksheet } from "../../../../../../src/modules/quotations/domain/types/workbook";
 import XlsxWorkbookReader from "../../../../../../src/modules/quotations/infrastructure/xlsx/xlsx-workbook-reader";
@@ -8,6 +9,7 @@ import {
   buildXlsx,
   buildZip,
   number,
+  rewriteParts,
   text,
   withNamespacePrefix,
   type XlsxCell,
@@ -421,6 +423,67 @@ describe("XlsxWorkbookReader", () => {
       expect(error.message).toContain("ZIP archive but not an XLSX spreadsheet");
     });
 
+    it("rejects a macro-enabled workbook", () => {
+      const content = buildXlsx({
+        sheets: [{ name: "Quote", cells: [text("A1", "SKU")] }],
+        workbookContentType: "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
+      });
+
+      const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+      expect(error.reason).toBe("not_xlsx");
+      expect(error.message).toBe(
+        "The file is a macro-enabled workbook (.xlsm). Save it as an Excel Workbook (.xlsx) and upload it again.",
+      );
+    });
+
+    it("rejects a macro-enabled workbook written by SheetJS", () => {
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["SKU", 1]]), "Quote");
+      const content = new Uint8Array(XLSX.write(book, { bookType: "xlsm", type: "array" }));
+
+      expect(unreadableFileThrownBy(() => reader.read({ content })).message).toContain(
+        "macro-enabled workbook (.xlsm)",
+      );
+    });
+
+    it("rejects an Excel template", () => {
+      const content = buildXlsx({
+        sheets: [{ name: "Quote", cells: [text("A1", "SKU")] }],
+        workbookContentType:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml",
+      });
+
+      expect(unreadableFileThrownBy(() => reader.read({ content })).reason).toBe("not_xlsx");
+    });
+
+    it("rejects a workbook whose part has no declared content type", () => {
+      const content = rewriteParts(
+        buildXlsx({ sheets: [{ name: "Quote", cells: [text("A1", "SKU")] }] }),
+        ({ path, xml }) =>
+          path === "[Content_Types].xml"
+            ? xml.replace(/<Override PartName="\/xl\/workbook.xml"[^>]*\/>/, "")
+            : xml,
+      );
+
+      expect(unreadableFileThrownBy(() => reader.read({ content })).reason).toBe("not_xlsx");
+    });
+
+    it("reads the content types whatever the order of their attributes", () => {
+      const content = rewriteParts(
+        buildXlsx({ sheets: [{ name: "Quote", cells: [text("A1", "SKU")] }] }),
+        ({ path, xml }) =>
+          path === "[Content_Types].xml"
+            ? xml.replace(
+                /<Override PartName="([^"]*)" ContentType="([^"]*)"\/>/g,
+                "<Override ContentType='$2' PartName='$1'/>",
+              )
+            : xml,
+      );
+
+      expect(reader.read({ content }).worksheets[0]?.cells).toHaveLength(1);
+    });
+
     it("rejects the old Excel format", () => {
       const error = unreadableFileThrownBy(() =>
         reader.read({ content: buildCompoundFile(["Workbook"]) }),
@@ -452,7 +515,10 @@ describe("XlsxWorkbookReader", () => {
     });
 
     it("rejects a workbook part that isn't a workbook as corrupted", () => {
-      const content = buildZip({ "xl/workbook.xml": strToU8("not a workbook") });
+      const content = rewriteParts(
+        buildXlsx({ sheets: [{ name: "Quote", cells: [text("A1", "SKU")] }] }),
+        ({ path, xml }) => (path === "xl/workbook.xml" ? "not a workbook" : xml),
+      );
 
       expect(unreadableFileThrownBy(() => reader.read({ content })).reason).toBe("corrupted");
     });

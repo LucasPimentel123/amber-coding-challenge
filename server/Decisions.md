@@ -294,8 +294,13 @@ It clears the failure and switches the existing record to processing in one cond
 The winner returns 202 and schedules the stored file. Other states return 409. Records outside
 the active brand return 404.
 
-A single Bun process handles one extraction at a time. Only identifiers wait in memory. On startup,
-the API queues pending records for each brand before accepting uploads. The model call runs outside
-a transaction. Verified fields, issues, scenarios, lines and the final status commit together.
+The API uses a simple in-memory queue built with a promise chain. A single Bun process handles
+one extraction at a time. Only brand and quotation IDs wait in memory. On startup, the API rebuilds
+the queue from pending records in Postgres for each brand before accepting uploads. For a single
+API instance, this avoids the extra dependencies and infrastructure of BullMQ with Redis,
+Amazon SQS or RabbitMQ.
+
+The model call runs outside a transaction. Verified fields, issues, scenarios, lines and the
+final status commit together.
 An interruption after a model call can repeat that call on restart. Multiple API instances would
 need a shared job claim before running extraction.

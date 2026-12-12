@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import type { Db } from "../../../../shared/infrastructure/database";
 import type { BrandRepository } from "../../domain/repositories/brand.repository.interface";
 import type { Brand } from "../../domain/types/brand";
@@ -10,7 +10,7 @@ export default class DrizzleBrandRepository implements BrandRepository {
   constructor(private readonly db: Db) {}
 
   list(): Promise<Brand[]> {
-    return this.db.select(brandColumns).from(brands).orderBy(asc(brands.name));
+    return this.db.select(brandColumns).from(brands).orderBy(desc(brands.name));
   }
 
   async findBySlug({ slug }: { slug: string }): Promise<Brand | null> {

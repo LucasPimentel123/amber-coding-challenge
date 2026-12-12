@@ -304,3 +304,48 @@ The model call runs outside a transaction. Verified fields, issues, scenarios, l
 final status commit together.
 An interruption after a model call can repeat that call on restart. Multiple API instances would
 need a shared job claim before running extraction.
+
+## 007. Negotiate one confirmed quotation scenario (V3, #37)
+
+The buyer chooses and confirms one scenario from the uploaded quotation. Its products, quantities
+and commercial terms, including the buyer's corrections, form the baseline for the negotiation.
+The other scenarios stay on file.
+
+For example, `quotation_2.xlsx` quotes the same products at 1,000 and 5,000 units each. A lower
+unit price at 5,000 units says little about whether the buyer needs the extra 4,000. Negotiating
+across the whole quotation would ask the Brand Agent to decide how much to buy without demand
+forecasts, inventory levels or a purchasing budget.
+
+Leaving that decision with the buyer avoids unnecessary complexity and keeps the focus on what
+we consider the most important part of the challenge — how the Brand Agent negotiates with
+suppliers, adapts when capacity changes and explains its recommendation for the same basket.
+
+## 008. Let the agents choose how to negotiate (V3, #37 and #38)
+
+Within the round limit, the Brand Agent decides what to ask each supplier for and how to respond
+to counteroffers. Each supplier chooses its opening terms, which concessions to make and when to
+hold firm. Leaving those choices open lets us see how the buyer's instructions and a change in
+capacity affect the conversation. A fixed discount schedule would decide much of the outcome
+before the agents exchanged a message.
+
+We interpret the challenge's lead times and payment terms as the most favorable terms each
+supplier can offer the buyer. Supplier 2 can open at 40 days and negotiate down to 25. Supplier 3
+requires 100% upfront, so it has no room to concede on payment. Quality ratings stay fixed.
+
+The challenge gives relative price positions. To vary how much room each supplier has to negotiate,
+we draw one price floor multiplier per supplier when the negotiation starts. We apply it to each
+confirmed net unit price. The [supplier profiles](src/modules/negotiations/domain/rules/supplier-profiles.ts)
+use 82–88% for Supplier 1, 108–114% for Supplier 2 and 95–101% for Supplier 3. These ranges are
+simulation choices. They preserve the order of the price floors while leaving actual offers open.
+We save the draw with the supplier so later rounds, retries and restarts use the same limits.
+
+Only the supplier's own prompt receives its private limits. Amber evaluates the offers it receives
+against the confirmed basket, the buyer's constraints and the supplier's reported capacity.
+Checking whether a simulated supplier respected its private limits belongs in an evaluation of
+the simulation and has no bearing on offer eligibility.
+
+The challenge has one capacity change. Supplier 2 drops from 100% to 60% after round one.
+We keep the original messages and quoted terms. The message round and `capacityChangedAt`
+identify which offers predate the change. `ineligibilityReasons` describes the current assessment.
+When explaining a first-round offer, exclude the later capacity restriction from its original
+assessment and keep any independent reasons, such as a missed deadline.

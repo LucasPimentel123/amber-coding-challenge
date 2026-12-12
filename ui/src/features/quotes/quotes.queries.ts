@@ -63,7 +63,13 @@ export function quoteQueryOptions({ brandSlug, quotationId }: QuoteInput) {
 
 function useRefreshQuotes(brandSlug: string) {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: quoteKeys.all(brandSlug) });
+  return async () => {
+    const queryKey = quoteKeys.all(brandSlug);
+    // A refetch joins an in-flight fetch of a query without data instead of replacing it, so the
+    // first list request could still answer from before the mutation.
+    await queryClient.cancelQueries({ queryKey });
+    await queryClient.invalidateQueries({ queryKey });
+  };
 }
 
 export function useUploadQuote(brandSlug: string) {

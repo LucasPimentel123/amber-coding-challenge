@@ -95,7 +95,7 @@ export function QuotesPage() {
           <QuotesResults
             brandSlug={brandSlug}
             quotes={quotes}
-            retryingId={retry.isPending ? retry.variables : undefined}
+            isRetrying={retry.isPending}
             onRetry={retryQuote}
             onPageChange={setPage}
           />
@@ -136,7 +136,7 @@ function NoticeBanner({ notice, onDismiss }: NoticeBannerProps) {
 interface QuotesResultsProps {
   brandSlug: string;
   quotes: UseQueryResult<QuotesPageData>;
-  retryingId: string | undefined;
+  isRetrying: boolean;
   onRetry: (quote: Quote) => void;
   onPageChange: (page: number) => void;
 }
@@ -144,7 +144,7 @@ interface QuotesResultsProps {
 function QuotesResults({
   brandSlug,
   quotes,
-  retryingId,
+  isRetrying,
   onRetry,
   onPageChange,
 }: QuotesResultsProps) {
@@ -194,7 +194,7 @@ function QuotesResults({
         brandSlug={brandSlug}
         quotes={data}
         isUpdating={quotes.isPlaceholderData}
-        retryingId={retryingId}
+        isRetrying={isRetrying}
         onRetry={onRetry}
       />
       <TablePagination

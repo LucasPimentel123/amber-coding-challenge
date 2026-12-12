@@ -147,7 +147,7 @@ interface QuotesTableProps {
   brandSlug: string;
   quotes: Quote[];
   isUpdating: boolean;
-  retryingId: string | undefined;
+  isRetrying: boolean;
   onRetry: (quote: Quote) => void;
 }
 
@@ -155,7 +155,7 @@ export function QuotesTable({
   brandSlug,
   quotes,
   isUpdating,
-  retryingId,
+  isRetrying,
   onRetry,
 }: QuotesTableProps) {
   return (
@@ -188,7 +188,7 @@ export function QuotesTable({
               <QuoteAction
                 brandSlug={brandSlug}
                 quote={quote}
-                isRetrying={retryingId === quote.id}
+                isRetrying={isRetrying}
                 onRetry={onRetry}
               />
             </TableCell>

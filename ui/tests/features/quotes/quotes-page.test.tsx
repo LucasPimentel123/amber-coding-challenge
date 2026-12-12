@@ -10,6 +10,7 @@ import {
 } from "@/features/quotes/quotes.queries";
 
 import { apiErrorResponse, brandsHandler } from "../../support/catalog.handlers";
+import { deferred } from "../../support/deferred";
 import { aQuote, aQuotesPage, anXlsxFile } from "../../support/quotes.fixtures";
 import {
   quotesHandler,
@@ -192,6 +193,31 @@ describe("Quotes page", () => {
     EXTRACTION_POLL_INTERVAL_MS * 3,
   );
 
+  it("shows the first upload while the initial list request is still loading", async () => {
+    let quotes: Quote[] = [];
+    const uploaded = deferred();
+    server.use(
+      brandsHandler(),
+      quotesHandler(async () => {
+        const snapshot = quotes;
+        await uploaded.promise;
+        return aQuotesPage({ quotes: snapshot });
+      }),
+      uploadQuoteHandler(() => {
+        quotes = [extracting];
+        setTimeout(uploaded.resolve, 20);
+        return extracting;
+      }),
+    );
+    const { user } = renderApp("/valden/quotes");
+    await screen.findByText("Loading quotes");
+
+    await chooseFile(user, anXlsxFile(extracting.fileName));
+
+    expect(await screen.findByText(extracting.fileName)).toBeInTheDocument();
+    expect(screen.getByText("Extracting")).toBeInTheDocument();
+  });
+
   it("shows why an upload was rejected", async () => {
     server.use(
       brandsHandler(),
@@ -272,6 +298,31 @@ describe("Quotes page", () => {
     expect(await screen.findByText("Extracting")).toBeInTheDocument();
     expect(retries).toEqual([{ brandSlug: "valden", quotationId: failed.id }]);
     expect(screen.queryByText(failed.extractionError ?? "")).not.toBeInTheDocument();
+  });
+
+  it("disables every retry while one is in flight", async () => {
+    const other = aQuote({
+      ...failed,
+      id: "0b6f1c1e-4d1a-4f4e-9a57-3f0f8f1c2a05",
+      fileName: "other.xlsx",
+    });
+    const released = deferred();
+    server.use(
+      brandsHandler(),
+      quotesHandler(() => aQuotesPage({ quotes: [failed, other] })),
+      retryQuoteHandler(async () => {
+        await released.promise;
+        return { ...failed, status: "processing", extractionError: null };
+      }),
+    );
+    const { user } = renderApp("/valden/quotes");
+    await screen.findByText(failed.fileName);
+
+    await user.click(screen.getByRole("button", { name: `Retry ${failed.fileName}` }));
+
+    expect(screen.getByRole("button", { name: `Retry ${failed.fileName}` })).toBeDisabled();
+    expect(screen.getByRole("button", { name: `Retry ${other.fileName}` })).toBeDisabled();
+    released.resolve();
   });
 
   it("shows why a retry was refused", async () => {

@@ -2,6 +2,8 @@ import type { CellComparison } from "../types/verified-quotation";
 import type { Cell } from "../types/workbook";
 
 const PERCENT_SHIFT = 2;
+const FORMULA_RELATIVE_TOLERANCE = 1e-12;
+const MAX_FORMULA_DIFFERENCE = 1e-6;
 // Capture the entire signed number so "1 250.00" cannot match "250" on its own.
 const NUMBER_CANDIDATE = /[+-]?\d+(?:[., ]\d+)*/g;
 // After 1–3 digits, each group needs three digits and the same separator (\1).
@@ -45,7 +47,8 @@ function matchesDisplayedResult({
   expected: string;
 }): boolean {
   const difference = Math.abs(result - Number(value));
-  return difference <= Number.EPSILON * Math.abs(result) && containsDecimal({ text, expected });
+  const tolerance = Math.min(FORMULA_RELATIVE_TOLERANCE * Math.abs(result), MAX_FORMULA_DIFFERENCE);
+  return difference <= tolerance && containsDecimal({ text, expected });
 }
 
 function normalizeNumericText({ text }: { text: string }): string {

@@ -87,6 +87,39 @@ describe("matchesCellValue", () => {
     expect(matchesCellValue({ field: "unitPrice", value: "10", sources: [rounded] })).toBe(false);
   });
 
+  it.each([
+    [167594.59999999995, "$167,594.60", "167594.6"],
+    [Array.from({ length: 100 }, () => 0.1).reduce((sum, price) => sum + price, 0), "10.00", "10"],
+  ] as const)("accepts accumulated SUM error in a cached total of %s", (cached, display, value) => {
+    const source = { ...numeric(cached, display), formula: "SUM(B1:B100)" };
+    expect(matchesCellValue({ field: "quotedTotal", value, sources: [source] })).toBe(true);
+  });
+
+  it("allows formula error after converting a discount to percentage points", () => {
+    const source = { ...numeric(1 - 93 / 100, "7%", "0%"), formula: "1-B2/B3" };
+    expect(matchesCellValue({ field: "discountPercent", value: "7", sources: [source] })).toBe(
+      true,
+    );
+  });
+
+  it("requires both a formula and a matching display to tolerate floating-point error", () => {
+    const cached = 9.99999999999998;
+    const literal = numeric(cached, "10.00");
+    const exactDisplay = { ...numeric(cached), formula: "SUM(B1:B100)" };
+    for (const source of [literal, exactDisplay]) {
+      expect(matchesCellValue({ field: "quotedTotal", value: "10", sources: [source] })).toBe(
+        false,
+      );
+    }
+  });
+
+  it("rejects a cent lost to display rounding even on a large total", () => {
+    const source = { ...numeric(100000000000.01, "100,000,000,000"), formula: "SUM(B1:B100)" };
+    expect(
+      matchesCellValue({ field: "quotedTotal", value: "100000000000", sources: [source] }),
+    ).toBe(false);
+  });
+
   it("requires both parts of a lead time, in either citation order", () => {
     const header = text("Lead Time (Days)");
     const amount = numeric(60);

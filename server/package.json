@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.1",
+    "bignumber.js": "^11.1.5",
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.4",
     "hono": "^4.7.0",

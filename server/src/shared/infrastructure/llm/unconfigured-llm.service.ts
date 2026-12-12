@@ -2,10 +2,12 @@ import type { LlmService, StructuredOutputRequest } from "../../domain/services/
 import { LlmException } from "../../exceptions/llm.exception";
 
 export default class UnconfiguredLlmService implements LlmService {
+  constructor(private readonly apiKeyVariable: string) {}
+
   async generateStructured<T>({ schemaName }: StructuredOutputRequest<T>): Promise<T> {
     throw new LlmException({
       reason: "not_configured",
-      message: `Cannot run "${schemaName}": the LLM is not configured, set OPENAI_API_KEY`,
+      message: `Cannot run "${schemaName}": the LLM is not configured, set ${this.apiKeyVariable}`,
     });
   }
 }

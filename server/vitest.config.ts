@@ -1,9 +1,10 @@
 import { defineConfig } from "vitest/config";
+import { OPENAI_ENV } from "./src/shared/infrastructure/llm/openai.config.ts";
 import { toTestDatabaseUrl } from "./tests/integration/setup/test-database.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
 
-const withoutRealLlm = { OPENAI_API_KEY: "" };
+const withoutRealLlm = { [OPENAI_ENV.apiKey]: "" };
 
 export default defineConfig({
   test: {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { createLlmService } from "../../../../../src/shared/infrastructure/llm";
+import { createLlmService, LLM_PROVIDERS } from "../../../../../src/shared/infrastructure/llm";
 
 const quotationHeaderSchema = z.object({
   supplier: z.string(),
@@ -13,7 +13,7 @@ describe("OpenAI LLM service", () => {
     if (!process.env.OPENAI_API_KEY) {
       throw new Error("Set OPENAI_API_KEY to run the evals");
     }
-    const llm = createLlmService();
+    const llm = createLlmService({ provider: LLM_PROVIDERS.openai });
 
     const header = await llm.generateStructured({
       instructions:

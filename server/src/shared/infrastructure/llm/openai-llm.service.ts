@@ -10,6 +10,7 @@ import type { ReasoningEffort } from "openai/resources/shared";
 import * as z from "zod";
 import type { LlmService, StructuredOutputRequest } from "../../domain/services/llm.service";
 import { LlmException } from "../../exceptions/llm.exception";
+import { OPENAI_ENV } from "./openai.config";
 
 // OpenAI answers an exhausted credit balance with 429, like a rate limit, but waiting doesn't fix it.
 const INSUFFICIENT_QUOTA = "insufficient_quota";
@@ -71,14 +72,14 @@ function toLlmException({
   if (error instanceof AuthenticationError) {
     return new LlmException({
       reason: "not_configured",
-      message: "OpenAI rejected the API key in OPENAI_API_KEY",
+      message: `OpenAI rejected the API key in ${OPENAI_ENV.apiKey}`,
       cause: error,
     });
   }
   if (error instanceof RateLimitError && error.type === INSUFFICIENT_QUOTA) {
     return new LlmException({
       reason: "not_configured",
-      message: "The OpenAI account of OPENAI_API_KEY has no credits left",
+      message: `The OpenAI account of ${OPENAI_ENV.apiKey} has no credits left`,
       cause: error,
     });
   }

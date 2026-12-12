@@ -86,7 +86,7 @@ cp .env.example .env
 
 Quotation extraction and the negotiation agents call OpenAI (`gpt-6.2-sol` by default). Set
 `OPENAI_API_KEY` in `.env` to use them; without it the rest of the app works and every LLM call answers
-`503`. `LLM_MODEL` and `LLM_REASONING_EFFORT` override the model and its reasoning effort.
+`503`. `OPENAI_MODEL` and `OPENAI_REASONING_EFFORT` override the model and its reasoning effort.
 
 ## Stopping
 

@@ -56,8 +56,8 @@ The evals call OpenAI for real and need `OPENAI_API_KEY` (see Configuration):
 docker compose exec server bun run test:evals
 ```
 
-On every pull request, GitHub Actions runs the server unit tests and the UI tests
-([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+On every pull request, [GitHub Actions](.github/workflows/ci.yml) type-checks the server and UI,
+builds the UI, and runs the UI tests, server unit tests and integration tests against Postgres 17.
 
 ## UI tooling
 

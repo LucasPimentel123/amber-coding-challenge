@@ -13,6 +13,8 @@ const ERROR_CODES = {
   invalid_request: "invalid_request",
   not_found: "not_found",
   not_implemented: "not_implemented",
+  llm_unavailable: "llm_unavailable",
+  llm_failed: "llm_failed",
   internal_error: "internal_error",
 } satisfies { [Code in ErrorCode]: Code };
 

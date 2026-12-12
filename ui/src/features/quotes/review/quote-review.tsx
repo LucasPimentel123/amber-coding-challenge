@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { ArrowRight, Check, LoaderCircle } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,13 +16,23 @@ import {
   useIsRevisingQuote,
   useReviseSupplier,
 } from "@/features/quotes/quotes.queries";
-import { formatAmount, formatQuotedOn, formatUploaded } from "@/features/quotes/review/format";
+import {
+  formatAmount,
+  formatQuotedOn,
+  formatUploaded,
+  plural,
+} from "@/features/quotes/review/format";
 import { lineElementId, scenarioName } from "@/features/quotes/review/quote-issues";
 import {
   ReviewDraftsContext,
   useReportDraft,
   useUnsavedDrafts,
 } from "@/features/quotes/review/review-drafts";
+import {
+  type DeltaTone,
+  scenarioStats,
+  scenarioTitle,
+} from "@/features/quotes/review/scenario-comparison";
 import { ScenarioLines } from "@/features/quotes/review/scenario-lines";
 import { CURRENCY_FIELD_ID, ScenarioTerms } from "@/features/quotes/review/scenario-terms";
 import { describeError } from "@/lib/api/client";
@@ -75,17 +85,14 @@ export function QuoteReview({ quote }: { quote: QuoteDetail }) {
           <QuoteSummary quote={quote} editable={editable} />
           {scenario ? (
             <>
-              {editable ? (
-                <ReviewCallout review={scenario.review} onSelect={goToBlocker} />
-              ) : (
-                <ConfirmedBanner quote={quote} scenario={scenario} />
-              )}
+              {editable ? null : <ConfirmedBanner quote={quote} scenario={scenario} />}
               <ScenarioPicker
                 scenarios={quote.scenarios}
-                selectedId={scenario.id}
+                selected={scenario}
                 confirmedId={quote.confirmedScenarioId}
                 onSelect={selectScenario}
               />
+              {editable ? <ReviewCallout review={scenario.review} onSelect={goToBlocker} /> : null}
               <ScenarioTerms
                 key={scenario.id}
                 brandSlug={brandSlug}
@@ -233,8 +240,8 @@ function ReviewCallout({ review, onSelect }: ReviewCalloutProps) {
           </h3>
           <p className="text-[13px] text-muted-foreground">
             {isBlocked
-              ? "Every line needs a catalog product, a quantity and a unit price, and the scenario needs a currency."
-              : "Every line has a catalog product, a quantity and a unit price."}
+              ? "Every product needs a catalog match, a quantity and a unit price, and the scenario needs a currency."
+              : "Every product has a catalog match, a quantity and a unit price."}
           </p>
         </div>
       </div>
@@ -293,7 +300,7 @@ function ConfirmedBanner({ quote, scenario }: { quote: QuoteDetail; scenario: Qu
           Quote confirmed{quote.confirmedAt ? ` on ${formatUploaded(quote.confirmedAt)}` : ""}
         </p>
         <p className="text-[13px] text-muted-foreground">
-          {scenarioName(scenario)} is locked, so negotiation starts from exactly these lines and
+          {scenarioName(scenario)} is locked, so negotiation starts from exactly these products and
           terms.
         </p>
       </div>
@@ -301,24 +308,26 @@ function ConfirmedBanner({ quote, scenario }: { quote: QuoteDetail; scenario: Qu
   );
 }
 
+const DELTA_VARIANTS = {
+  neutral: "secondary",
+  lower: "success",
+  higher: "warning",
+} as const satisfies Record<DeltaTone, string>;
+
 interface ScenarioPickerProps {
   scenarios: QuoteScenario[];
-  selectedId: string;
+  selected: QuoteScenario;
   confirmedId: string | null;
   onSelect: (position: number) => void;
 }
 
-function ScenarioPicker({ scenarios, selectedId, confirmedId, onSelect }: ScenarioPickerProps) {
+function ScenarioPicker({ scenarios, selected, confirmedId, onSelect }: ScenarioPickerProps) {
   return (
     <fieldset className="flex flex-col gap-2.5">
       <legend className="mb-2.5 flex w-full items-baseline justify-between gap-2">
         <span className="font-semibold">Scenarios</span>
         <span className="text-xs text-muted-foreground">
-          {confirmedId
-            ? "Locked"
-            : scenarios.length === 1
-              ? "1 scenario in this file"
-              : `${scenarios.length} scenarios in this file · choose one`}
+          {confirmedId ? "Locked" : `${plural(scenarios.length, "scenario")} in this file`}
         </span>
       </legend>
       <div className="grid gap-2.5 sm:grid-cols-2">
@@ -326,7 +335,7 @@ function ScenarioPicker({ scenarios, selectedId, confirmedId, onSelect }: Scenar
           <ScenarioCard
             key={scenario.id}
             scenario={scenario}
-            checked={scenario.id === selectedId}
+            selected={selected}
             isConfirmed={scenario.id === confirmedId}
             disabled={confirmedId !== null}
             onSelect={() => onSelect(scenario.position)}
@@ -339,38 +348,70 @@ function ScenarioPicker({ scenarios, selectedId, confirmedId, onSelect }: Scenar
 
 interface ScenarioCardProps {
   scenario: QuoteScenario;
-  checked: boolean;
+  selected: QuoteScenario;
   isConfirmed: boolean;
   disabled: boolean;
   onSelect: () => void;
 }
 
-function ScenarioCard({ scenario, checked, isConfirmed, disabled, onSelect }: ScenarioCardProps) {
-  const { blockers, total } = scenario.review;
-  const currency = scenario.reviewedCurrency ?? scenario.currency;
+function ScenarioCard({ scenario, selected, isConfirmed, disabled, onSelect }: ScenarioCardProps) {
+  const id = useId();
+  const checked = scenario.id === selected.id;
+  const { blockers } = scenario.review;
+  const stats = scenarioStats({ scenario, compareTo: checked ? undefined : selected });
 
   return (
     <label
       className={cn(
-        "flex items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50",
+        "flex flex-col gap-3 rounded-lg border p-3.5 transition-colors has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50",
         disabled ? "cursor-default" : "cursor-pointer hover:bg-muted/40",
         disabled && !checked && "opacity-60",
         checked && "border-link bg-blue-50/60 hover:bg-blue-50/60",
       )}
     >
-      <input
-        type="radio"
-        name="scenario"
-        checked={checked}
-        disabled={disabled}
-        onChange={onSelect}
-        className="mt-1 accent-(--link)"
-      />
-      <span className="flex min-w-0 flex-col gap-1">
-        <span className="truncate font-medium">{scenarioName(scenario)}</span>
-        <span className="text-xs text-muted-foreground">
-          {plural(scenario.lines.length, "line")} ·{" "}
-          {total ? formatAmount(total, currency) : "total incomplete"}
+      <span className="flex items-start gap-2.5">
+        <input
+          type="radio"
+          name="scenario"
+          checked={checked}
+          disabled={disabled}
+          onChange={onSelect}
+          aria-labelledby={`${id}-name ${id}-title`}
+          aria-describedby={`${id}-versus ${id}-details`}
+          className="mt-1 accent-(--link)"
+        />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex items-baseline gap-2 text-xs text-muted-foreground">
+            <span id={`${id}-name`} className="min-w-0 flex-1 truncate">
+              {scenarioName(scenario)}
+            </span>
+            {checked ? null : (
+              <span id={`${id}-versus`} className="max-w-[50%] truncate text-[11px]">
+                vs {scenarioName(selected)}
+              </span>
+            )}
+          </span>
+          <span id={`${id}-title`} className="truncate text-[15px] font-semibold">
+            {scenarioTitle(scenario)}
+          </span>
+        </span>
+      </span>
+      <span id={`${id}-details`} className="flex flex-col gap-3">
+        <span className="flex flex-col gap-1.5 border-t pt-2.5 text-[13px]">
+          {stats.map((stat) => (
+            <span key={stat.label} className="flex min-h-5 items-center gap-2">
+              <span className="flex-1 text-muted-foreground">{stat.label}</span>
+              <span className="font-medium tabular-nums">{stat.value}</span>
+              {stat.delta ? (
+                <Badge
+                  variant={DELTA_VARIANTS[stat.delta.tone]}
+                  className="px-1.5 py-0 text-[11px] font-semibold tabular-nums"
+                >
+                  {stat.delta.label}
+                </Badge>
+              ) : null}
+            </span>
+          ))}
         </span>
         <span
           className={cn(
@@ -439,8 +480,4 @@ function ConfirmBar({ quote, scenario, hasUnsavedDrafts }: ConfirmBarProps) {
       </Button>
     </div>
   );
-}
-
-function plural(count: number, noun: string) {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

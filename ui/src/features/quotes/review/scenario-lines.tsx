@@ -31,6 +31,7 @@ import {
   issueKind,
   lineCell,
   lineElementId,
+  scenarioName,
 } from "@/features/quotes/review/quote-issues";
 import { describeError } from "@/lib/api/client";
 
@@ -69,11 +70,11 @@ export function ScenarioLines({
   return (
     <section aria-labelledby="lines-heading" className="flex flex-col gap-2.5">
       <h3 id="lines-heading" className="font-semibold">
-        Lines
+        Products · {scenarioName(scenario)}
       </h3>
       {revise.isError ? (
         <p role="alert" className="text-xs text-destructive">
-          Couldn’t save the line. {describeError(revise.error)}
+          Couldn’t save the change. {describeError(revise.error)}
         </p>
       ) : null}
       <div className="overflow-hidden rounded-lg border">
@@ -91,7 +92,7 @@ export function ScenarioLines({
                 Disc.
               </TableHead>
               <TableHead className="h-9 w-28 px-3 text-right text-xs text-muted-foreground">
-                Line total
+                Total
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -112,7 +113,7 @@ export function ScenarioLines({
           </TableBody>
         </Table>
         {scenario.lines.length === 0 ? (
-          <p className="p-6 text-center text-muted-foreground">This scenario has no lines.</p>
+          <p className="p-6 text-center text-muted-foreground">This scenario has no products.</p>
         ) : null}
       </div>
       <ProductPickerDialog

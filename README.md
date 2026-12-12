@@ -49,13 +49,19 @@ docker compose exec web bun run test
 Integration tests use a separate `amber_test` database in the same Postgres container. It is created
 and synced on the first run and emptied before each test, so the development data is never touched.
 
-No test calls a real LLM: the key is blanked for the unit and integration tests, which use a fake.
-The evals call OpenAI for real and need `OPENAI_API_KEY` (see Configuration):
+Unit and integration tests use a fake LLM with the API key blanked. The separate evals call
+OpenAI and incur API usage. Set `OPENAI_API_KEY` in the gitignored root `.env` (see Configuration).
+For [quotation extraction evals and results](server/tests/evals/modules/quotations/README.md),
+place `quotation_1.xlsx` through `quotation_4.xlsx` under the gitignored
+`local-storage/context/documents/` and run from the repository root:
 
 ```bash
-docker compose exec server bun run test:evals
+docker compose run --rm --no-deps --build \
+  -v "$PWD/local-storage/context/documents:/samples:ro" \
+  server bun run test:evals quotation-extraction
 ```
 
+Omit `quotation-extraction` to include the provider smoke test. CI needs neither the samples nor a key.
 On every pull request, [GitHub Actions](.github/workflows/ci.yml) type-checks the server and UI,
 builds the UI, and runs the UI tests, server unit tests and integration tests against Postgres 17.
 

@@ -161,9 +161,42 @@ describe("checkQuotationConsistency", () => {
     expect(checkQuotationConsistency({ quotation: input })).toEqual(input);
   });
 
-  it("checks both quoted totals against discounted amounts, even when a line has no total", () => {
+  it.each(["2.01", "2.02"])(
+    "accepts a scenario total of %s with two lines worth 1.005 each",
+    (quotedTotal) => {
+      const item = { quantity: "3", unitPrice: "0.335", quotedTotal: "1.01" };
+      const input = quotation([
+        scenario({ quotedTotal, lines: [line(item), line({ ...item, quotedSku: "B" })] }),
+      ]);
+      expect(checkQuotationConsistency({ quotation: input })).toEqual(input);
+    },
+  );
+
+  it("rounds discounted lines without quoted totals before adding them as an alternative", () => {
+    const item = { quantity: "7", unitPrice: "12.99", discountPercent: "3" };
+    const lines = ["A", "B", "C"].map((quotedSku) => line({ ...item, quotedSku }));
+    expect(checkScenario({ lines, quotedTotal: "264.60" }).issues).toEqual([]);
+    expect(checkScenario({ lines, quotedTotal: "264.61" }).issues).toEqual([]);
+    expect(checkScenario({ lines, quotedTotal: "264.62" }).issues).toMatchObject([
+      { code: "total_mismatch" },
+    ]);
+  });
+
+  it("flags an incorrect line total only on the line when the scenario adds up", () => {
     const checked = checkScenario({
       quotedTotal: "102",
+      lines: [
+        line({ quantity: "4", unitPrice: "25", discountPercent: "12.5", quotedTotal: "100" }),
+        line({ quotedSku: "B", quantity: "2", unitPrice: "1" }),
+      ],
+    });
+    expect(checked.lines[0].issues).toMatchObject([{ code: "total_mismatch" }]);
+    expect(checked.issues).toEqual([]);
+  });
+
+  it("checks both quoted totals against discounted amounts, even when a line has no total", () => {
+    const checked = checkScenario({
+      quotedTotal: "103",
       sourceCells: { quotedTotal: cells("F32") },
       lines: [
         line({

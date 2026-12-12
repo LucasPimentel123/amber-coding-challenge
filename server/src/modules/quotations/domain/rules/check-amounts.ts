@@ -16,21 +16,32 @@ function fractionDigits({ currency }: VerifiedScenario): number {
 export function checkAmounts({ scenario }: { scenario: VerifiedScenario }) {
   const digits = fractionDigits(scenario);
   const lines: VerifiedLine[] = [];
-  let sum: BigNumber | null = new BigNumber(0);
+  let unroundedSum = new BigNumber(0);
+  let roundedLineSum = new BigNumber(0);
+  let complete = true;
   for (const line of scenario.lines) {
     const quantity = line.quantity === null ? null : new BigNumber(line.quantity);
     const expected = lineTotal({ line, quantity });
-    sum = sum !== null && expected !== null ? sum.plus(expected) : null;
-    lines.push({
-      ...line,
-      issues: [
-        ...line.issues,
-        ...checkQuantity({ line, quantity }),
-        ...checkTotal({ record: line, expected, digits }),
-      ],
-    });
+    const issues = [...line.issues, ...checkQuantity({ line, quantity })];
+    if (expected === null) {
+      complete = false;
+    } else {
+      const calculated = expected.toFixed(digits);
+      const quoted = quotedAmount({ record: line, digits });
+      unroundedSum = unroundedSum.plus(expected);
+      roundedLineSum = roundedLineSum.plus(quoted ?? calculated);
+      issues.push(...checkTotal({ record: line, quoted, calculated }));
+    }
+    lines.push({ ...line, issues });
   }
-  return { lines, issues: checkTotal({ record: scenario, expected: sum, digits }) };
+  if (!complete) return { lines, issues: [] };
+  const issues = checkTotal({
+    record: scenario,
+    quoted: quotedAmount({ record: scenario, digits }),
+    calculated: unroundedSum.toFixed(digits),
+    roundedLineSum: roundedLineSum.toFixed(digits),
+  });
+  return { lines, issues };
 }
 
 interface LineAmount {
@@ -57,24 +68,38 @@ function checkQuantity({ line, quantity }: LineAmount): QuotationIssue[] {
   ];
 }
 
-function checkTotal({
+function quotedAmount({
   record,
-  expected,
   digits,
 }: {
   record: VerifiedLine | VerifiedScenario;
-  expected: BigNumber | null;
   digits: number;
+}): string | undefined {
+  if (record.quotedTotal === null) return undefined;
+  return new BigNumber(record.quotedTotal).toFixed(digits);
+}
+
+function checkTotal({
+  record,
+  quoted,
+  calculated,
+  roundedLineSum,
+}: {
+  record: VerifiedLine | VerifiedScenario;
+  quoted: string | undefined;
+  calculated: string;
+  roundedLineSum?: string;
 }): QuotationIssue[] {
-  if (expected === null || record.quotedTotal === null) return [];
-  const calculated = expected.toFixed(digits);
-  const quoted = new BigNumber(record.quotedTotal).toFixed(digits);
-  if (calculated === quoted) return [];
+  if (quoted === undefined || quoted === calculated || quoted === roundedLineSum) return [];
+  const message =
+    roundedLineSum !== undefined && roundedLineSum !== calculated
+      ? `Quoted total ${quoted} differs from both the calculated total (${calculated}) and the sum of line totals (${roundedLineSum}).`
+      : `Quoted total ${quoted} differs from the calculated total of ${calculated}.`;
   return [
     {
       code: "total_mismatch",
       field: "quotedTotal",
-      message: `Quoted total ${quoted} differs from the calculated total of ${calculated}.`,
+      message,
       cells: record.sourceCells.quotedTotal ?? [],
     },
   ];

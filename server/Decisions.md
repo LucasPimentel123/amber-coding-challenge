@@ -172,9 +172,9 @@ Extraction runs in three steps:
    interpreted. A file that can't be read is rejected here, before any LLM call.
 2. **Extraction (LLM).** The LLM receives that copy and returns the whole quotation (supplier,
    commercial terms, scenarios and lines), and every value comes with the cell it was taken from.
-3. **Verification (code).** A domain rule checks every value against the cell it points to. A value
-   that doesn't match its cell, or a row of the table that the extraction skipped, is reported as an
-   issue of the quotation instead of being trusted.
+3. **Verification (code).** A domain rule checks every value against its cited cells. Unsupported
+   values become null and an issue retains the original references. Possible gaps in the lines are
+   reported on the scenario for a buyer to review.
 
 This is "AI proposes, the domain decides" (002) applied to extraction: the LLM is free to understand
 any layout, and the code proves each number against the source. The cell reference also gives every
@@ -203,7 +203,11 @@ rules (a fractional quantity, quantity times price different from the total), no
 
 - Time and cost grow with the number of lines, and a very large file can exceed the output limit of
   the model. Not measured yet on the sample files.
-- The LLM can skip a row, so verification needs a completeness check on top of the value check.
+- For each scenario and worksheet, V2 checks only the rows between the first and last verified
+  item references. Each item uses its SKU or, if unavailable, its description. An unrepresented
+  row with data in those columns may be a missed item or a heading. This check cannot detect
+  omissions at the edges or entirely missing tables, worksheets or scenarios. Revisit it with
+  the results of #27.
 - Extracting the same file twice can differ in a line, since the LLM writes the whole quotation.
 - For values without a cell of their own, the check is looser: the value appears in the text of the
   cell.

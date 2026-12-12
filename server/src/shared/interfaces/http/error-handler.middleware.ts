@@ -2,6 +2,7 @@ import type { ErrorHandler, NotFoundHandler } from "hono";
 import { LlmException, type LlmFailureReason } from "../../exceptions/llm.exception";
 import { NotFoundException } from "../../exceptions/not-found.exception";
 import { NotImplementedException } from "../../exceptions/not-implemented.exception";
+import { UnreadableFileException } from "../../exceptions/unreadable-file.exception";
 import { errorResponse } from "./error-response";
 
 function isLlmUnavailable(reason: LlmFailureReason): boolean {
@@ -26,6 +27,9 @@ export const handleError: ErrorHandler = (error, c) => {
   }
   if (error instanceof NotImplementedException) {
     return c.json(errorResponse({ code: "not_implemented", message: error.message }), 501);
+  }
+  if (error instanceof UnreadableFileException) {
+    return c.json(errorResponse({ code: "unreadable_file", message: error.message }), 422);
   }
   if (error instanceof LlmException) {
     console.error(error);

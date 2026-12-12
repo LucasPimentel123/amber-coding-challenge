@@ -8,6 +8,7 @@ import type {
   Workbook,
   Worksheet,
 } from "../../domain/types/workbook";
+import { classifyDateFormat, type DateFormatKind } from "./date-format";
 
 const GENERAL_FORMAT = "General";
 const ISO_DATE_LENGTH = "yyyy-mm-dd".length;
@@ -27,6 +28,8 @@ const ExcelDateCode = z.object({
   M: z.number(),
   S: z.number(),
 });
+
+type ExcelDateCode = z.infer<typeof ExcelDateCode>;
 
 export function toWorkbook(book: XLSX.WorkBook): Workbook {
   const date1904 = book.Workbook?.WBProps?.date1904 ?? false;
@@ -149,7 +152,7 @@ function toCellValue({
     case "n": {
       const value = numberIn({ value: object.v, where });
       return numberFormat && isDateFormat(numberFormat)
-        ? { kind: "date", value: serialToIso({ serial: value, date1904 }) }
+        ? dateCellValue({ serial: value, format: numberFormat, date1904 })
         : { kind: "number", value };
     }
     case "b":
@@ -200,13 +203,42 @@ function isDateFormat(format: string): boolean {
   return XLSX.SSF.is_date(format) === true;
 }
 
-function serialToIso({ serial, date1904 }: { serial: number; date1904: boolean }): string {
+function dateCellValue({
+  serial,
+  format,
+  date1904,
+}: {
+  serial: number;
+  format: string;
+  date1904: boolean;
+}): CellValue {
+  const kind = classifyDateFormat(format);
+  if (kind === "duration") return { kind: "number", value: serial };
   const code = ExcelDateCode.parse(XLSX.SSF.parse_date_code(serial, { date1904 }));
+  return { kind: "date", value: isoOf({ code, kind }) };
+}
+
+function isoOf({
+  code,
+  kind,
+}: {
+  code: ExcelDateCode;
+  kind: Exclude<DateFormatKind, "duration">;
+}): string {
+  const date = `${String(code.y).padStart(4, "0")}-${pad(code.m)}-${pad(code.d)}`;
   const time = `${pad(code.H)}:${pad(code.M)}:${pad(code.S)}`;
-  if (serial < 1) return time;
-  return withoutMidnight(
-    `${String(code.y).padStart(4, "0")}-${pad(code.m)}-${pad(code.d)}T${time}`,
-  );
+  switch (kind) {
+    case "date":
+      return withoutMidnight(`${date}T${time}`);
+    case "time":
+      return time;
+    case "dateTime":
+      return `${date}T${time}`;
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
+  }
 }
 
 function dateToIso(date: Date): string {

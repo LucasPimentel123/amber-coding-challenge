@@ -127,6 +127,35 @@ describe("XlsxWorkbookReader", () => {
     it("reads a time without a date as a time", () => {
       expect(readCell(number("A1", 0.75, "h:mm")).value).toBe("18:00:00");
     });
+
+    it("reads the day the 1904 date system starts as a date, not a time", () => {
+      expect(readCell(number("A1", 0, "yyyy-mm-dd"), { date1904: true })).toMatchObject({
+        kind: "date",
+        value: "1904-01-01",
+        text: "1904-01-01",
+      });
+    });
+
+    it("reads a time past a day as the time of day the format shows", () => {
+      expect(readCell(number("A1", 1.5, "h:mm"))).toMatchObject({
+        kind: "date",
+        value: "12:00:00",
+        text: "12:00",
+      });
+    });
+
+    it("keeps a duration as its number of days", () => {
+      expect(readCell(number("A1", 1.5, "[h]:mm"))).toMatchObject({
+        kind: "number",
+        value: 1.5,
+        text: "36:00",
+        numberFormat: "[h]:mm",
+      });
+    });
+
+    it("keeps the time of a date with time at midnight", () => {
+      expect(readCell(number("A1", 46023, "yyyy-mm-dd hh:mm")).value).toBe("2026-01-01T00:00:00");
+    });
   });
 
   describe("formulas", () => {

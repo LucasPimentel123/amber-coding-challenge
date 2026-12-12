@@ -343,3 +343,9 @@ Only the supplier's own prompt receives its private limits. Amber evaluates the 
 against the confirmed basket, the buyer's constraints and the supplier's reported capacity.
 Checking whether a simulated supplier respected its private limits belongs in an evaluation of
 the simulation and has no bearing on offer eligibility.
+
+The challenge has one capacity change. Supplier 2 drops from 100% to 60% after round one.
+We keep the original messages and quoted terms. The message round and `capacityChangedAt`
+identify which offers predate the change. `ineligibilityReasons` describes the current assessment.
+When explaining a first-round offer, exclude the later capacity restriction from its original
+assessment and keep any independent reasons, such as a missed deadline.

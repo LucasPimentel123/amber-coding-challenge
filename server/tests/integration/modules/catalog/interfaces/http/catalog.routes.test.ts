@@ -29,7 +29,7 @@ function skus(body: { data: { sku: string }[] }) {
 }
 
 describe("GET /api/brands", () => {
-  it("lists every brand by name, with only its public fields", async () => {
+  it("lists every brand by name in descending order, with only its public fields", async () => {
     const valden = await createBrand({ slug: "valden", name: "Valden" });
     const solenne = await createBrand({ slug: "solenne", name: "Solenne" });
 
@@ -38,8 +38,8 @@ describe("GET /api/brands", () => {
     expect(status).toBe(200);
     expect(body).toEqual({
       data: [
-        { id: solenne.id, slug: "solenne", name: "Solenne" },
         { id: valden.id, slug: "valden", name: "Valden" },
+        { id: solenne.id, slug: "solenne", name: "Solenne" },
       ],
     });
   });

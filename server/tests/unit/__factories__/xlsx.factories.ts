@@ -57,6 +57,7 @@ const RELATIONSHIPS_NAMESPACE =
 const PACKAGE_RELATIONSHIPS_NAMESPACE =
   "http://schemas.openxmlformats.org/package/2006/relationships";
 const RELATIONSHIP_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const TEXT_PART = /\.(xml|rels)$/;
 const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 
 export function buildXlsx(workbook: XlsxWorkbook): Uint8Array {
@@ -89,7 +90,7 @@ export function rewriteParts(
     Object.fromEntries(
       Object.entries(parts).map(([path, bytes]) => [
         path,
-        path.endsWith(".xml") ? strToU8(rewrite({ path, xml: strFromU8(bytes) })) : bytes,
+        TEXT_PART.test(path) ? strToU8(rewrite({ path, xml: strFromU8(bytes) })) : bytes,
       ]),
     ),
   );

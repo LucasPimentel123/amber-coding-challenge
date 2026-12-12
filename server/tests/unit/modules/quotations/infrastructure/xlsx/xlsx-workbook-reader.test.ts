@@ -13,6 +13,7 @@ import {
   text,
   withNamespacePrefix,
   type XlsxCell,
+  type XlsxSheet,
   type XlsxWorkbook,
 } from "../../../../__factories__/xlsx.factories";
 import { unreadableFileThrownBy } from "../../../../support/thrown-by";
@@ -534,6 +535,100 @@ describe("XlsxWorkbookReader", () => {
       expect(error.reason).toBe("corrupted");
       expect(error.message).toBe(
         'The file is damaged and can\'t be opened as a spreadsheet: worksheet "Quote" has no content.',
+      );
+    });
+
+    describe("a worksheet SheetJS would read from a part other than the one checked", () => {
+      const quote: XlsxSheet = {
+        name: "Quote",
+        cells: [{ ref: "A1", kind: "numericToken", token: "12x" }],
+      };
+      const rewritePart =
+        (part: string, from: string, to: string) =>
+        ({ path, xml }: { path: string; xml: string }) =>
+          path === part ? xml.replace(from, to) : xml;
+
+      it.each([
+        {
+          case: "without the workbook's relationships",
+          content: buildXlsx({ sheets: [quote], omitParts: ["xl/_rels/workbook.xml.rels"] }),
+        },
+        {
+          case: "whose relationship id doesn't resolve",
+          content: rewriteParts(
+            buildXlsx({ sheets: [quote] }),
+            rewritePart("xl/workbook.xml", 'r:id="rId1"', 'r:id="rId9"'),
+          ),
+        },
+      ] satisfies { case: string; content: Uint8Array }[])(
+        "rejects a worksheet $case as corrupted, since SheetJS reads it by position",
+        ({ content }) => {
+          const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+          expect(error.reason).toBe("corrupted");
+          expect(error.message).toBe(
+            "The file is damaged and can't be opened as a spreadsheet: worksheet \"Quote\" isn't linked to its content.",
+          );
+        },
+      );
+
+      it.each([
+        { case: "in a .bin part, which SheetJS parses as XLSB", target: "worksheets/sheet1.bin" },
+        { case: "at a path SheetJS doesn't decode", target: "worksheets/sheet%31.xml" },
+        { case: "at an invalid URI", target: "worksheets/sheet%.xml" },
+      ])("rejects a worksheet $case as corrupted", ({ target }) => {
+        const content = rewriteParts(
+          buildXlsx({
+            sheets: [quote],
+            extraParts: {
+              "xl/worksheets/sheet1.bin": strToU8("<worksheet><sheetData/></worksheet>"),
+            },
+          }),
+          rewritePart("xl/_rels/workbook.xml.rels", "worksheets/sheet1.xml", target),
+        );
+
+        const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+        expect(error.reason).toBe("corrupted");
+        expect(error.message).toBe(
+          'The file is damaged and can\'t be opened as a spreadsheet: worksheet "Quote" has no content.',
+        );
+      });
+
+      it("rejects two parts whose names differ only in case as corrupted", () => {
+        const content = buildXlsx({
+          sheets: [quote],
+          extraParts: {
+            "xl/worksheets/SHEET1.xml": strToU8("<worksheet><sheetData/></worksheet>"),
+          },
+        });
+
+        const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+        expect(error.reason).toBe("corrupted");
+        expect(error.message).toBe(
+          'The file is damaged and can\'t be opened as a spreadsheet: more than one part is named "xl/worksheets/SHEET1.xml".',
+        );
+      });
+    });
+
+    it.each([
+      { part: "xl/workbook.xml", from: 'name="Quote"', to: 'name="Quote&#xFFFFFFF;"' },
+      {
+        part: "[Content_Types].xml",
+        from: 'PartName="/xl/workbook.xml"',
+        to: 'PartName="/xl/workbook.xml&#xFFFFFFF;"',
+      },
+    ])("rejects an invalid character reference in $part as corrupted", ({ part, from, to }) => {
+      const content = rewriteParts(xlsx, ({ path, xml }) =>
+        path === part ? xml.replace(from, to) : xml,
+      );
+
+      const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+      expect(error.reason).toBe("corrupted");
+      expect(error.message).toBe(
+        'The file is damaged and can\'t be opened as a spreadsheet: "&#xFFFFFFF;" is not a valid character.',
       );
     });
 

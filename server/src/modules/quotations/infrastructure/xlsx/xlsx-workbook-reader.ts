@@ -13,7 +13,13 @@ import {
   readZipIndex,
   type ZipIndex,
 } from "./xlsx-container";
-import { type TextParts, WORKBOOK_PART, workbookContentType, worksheetParts } from "./xlsx-package";
+import {
+  type TextParts,
+  WORKBOOK_PART,
+  workbookContentType,
+  type WorksheetPart,
+  worksheetParts,
+} from "./xlsx-package";
 
 const MAX_TOKEN_IN_MESSAGE = 20;
 const XLSX_WORKBOOK_TYPE =
@@ -27,7 +33,7 @@ export default class XlsxWorkbookReader implements WorkbookReader {
     assertIsXlsxPackage(content);
     const parts = textPartsOf(content);
     assertIsXlsxWorkbook(parts);
-    assertNumbersAreWellFormed(parts);
+    assertNumbersAreWellFormed(worksheetParts(parts));
     return toWorkbook(parseSpreadsheet(content));
   }
 }
@@ -68,7 +74,12 @@ function zipIndexOf(content: Uint8Array): ZipIndex {
   }
 }
 
-function assertIsWorkbookZip({ entryNames, uncompressedBytes, xmlBytes }: ZipIndex): void {
+function assertIsWorkbookZip({
+  entryNames,
+  uncompressedBytes,
+  xmlBytes,
+  duplicateName,
+}: ZipIndex): void {
   if (!entryNames.has(WORKBOOK_PART)) {
     throw new UnreadableFileException({
       reason: "not_xlsx",
@@ -86,6 +97,9 @@ function assertIsWorkbookZip({ entryNames, uncompressedBytes, xmlBytes }: ZipInd
       reason: "too_large",
       message: `The spreadsheet's sheets and text take ${formatMegabytes(xmlBytes)} once opened; the limit is ${formatMegabytes(WORKBOOK_LIMITS.maxXmlBytes)}.`,
     });
+  }
+  if (duplicateName) {
+    throw corruptedFileError({ detail: `more than one part is named "${duplicateName}"` });
   }
 }
 
@@ -109,10 +123,9 @@ function assertIsXlsxWorkbook(parts: TextParts): void {
   });
 }
 
-function assertNumbersAreWellFormed(parts: TextParts): void {
-  for (const { name, path } of worksheetParts(parts)) {
-    const xml = parts.get(path);
-    const malformed = xml ? findMalformedNumber({ worksheet: name, xml }) : null;
+function assertNumbersAreWellFormed(worksheets: WorksheetPart[]): void {
+  for (const { name, xml } of worksheets) {
+    const malformed = findMalformedNumber({ worksheet: name, xml });
     if (!malformed) continue;
     const cell = malformed.address
       ? `cell ${malformed.worksheet}!${malformed.address}`

@@ -25,6 +25,7 @@ export function productsHandler(
       query: {
         page: query.get("page") ?? undefined,
         pageSize: query.get("pageSize") ?? undefined,
+        search: query.get("search") ?? undefined,
       },
     });
     return result instanceof Response ? result : HttpResponse.json(result);

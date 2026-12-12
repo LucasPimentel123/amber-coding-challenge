@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { pageOffset, toPagination } from "../../../../shared/domain/rules/pagination";
 import type { PageRequest } from "../../../../shared/domain/types/page";
 import { ConflictException } from "../../../../shared/exceptions/conflict.exception";
@@ -12,8 +12,14 @@ import { selectVariants } from "../../../catalog/infrastructure/database/product
 import type {
   QuotationKey,
   QuotationRepository,
+  StoredQuotation,
   Upload,
 } from "../../domain/repositories/quotation.repository.interface";
+import type {
+  LineChanges,
+  QuotationRevision,
+  ScenarioChanges,
+} from "../../domain/types/quotation-revision";
 import type { VerifiedQuotation, VerifiedScenario } from "../../domain/types/verified-quotation";
 import { quoteLines, quotes, quoteScenarios } from "./quotations.schema";
 
@@ -24,7 +30,15 @@ const summary = {
   quotedOn: quotes.quotedOn,
   status: quotes.status,
   extractionError: quotes.extractionError,
+  confirmedAt: quotes.confirmedAt,
   createdAt: quotes.createdAt,
+};
+
+const listedSummary = {
+  ...summary,
+  supplierName: sql<
+    string | null
+  >`coalesce(${quotes.reviewedSupplierName}, ${quotes.supplierName})`.as("supplier_name"),
 };
 
 function byId({ brandId, id }: QuotationKey) {
@@ -143,7 +157,7 @@ export default class DrizzleQuotationRepository implements QuotationRepository {
         const filter = eq(quotes.brandId, brandId);
         const [{ total }] = await tx.select({ total: count() }).from(quotes).where(filter);
         const data = await tx
-          .select(summary)
+          .select(listedSummary)
           .from(quotes)
           .where(filter)
           .orderBy(desc(quotes.createdAt), desc(quotes.id))
@@ -155,23 +169,183 @@ export default class DrizzleQuotationRepository implements QuotationRepository {
   }
 
   findById(key: QuotationKey) {
+    return this.database.run({ brandId: key.brandId, work: (tx) => readQuotation({ tx, key }) });
+  }
+
+  revise({ revision, ...key }: QuotationKey & { revision: QuotationRevision }) {
     return this.database.run({
       brandId: key.brandId,
       work: async (tx) => {
-        const [quotation] = await tx
-          .select({
-            ...summary,
-            sourceCells: quotes.sourceCells,
-            issues: quotes.issues,
-          })
-          .from(quotes)
-          .where(byId(key));
-        if (!quotation) throw new NotFoundException("Quotation not found");
-        const scenarios = quotation.status === "extracted" ? await readScenarios({ tx, key }) : [];
-        return { ...quotation, scenarios };
+        await lockEditable({ tx, key });
+        switch (revision.target) {
+          case "quotation":
+            await tx
+              .update(quotes)
+              .set({ reviewedSupplierName: revision.supplierName })
+              .where(byId(key));
+            return;
+          case "scenario":
+            return reviseScenario({ tx, key, ...revision });
+          case "line":
+            return reviseLine({ tx, key, ...revision });
+          default: {
+            const _exhaustive: never = revision;
+            return _exhaustive;
+          }
+        }
       },
     });
   }
+
+  confirm({
+    scenarioId,
+    ensureConfirmable,
+    ...key
+  }: QuotationKey & {
+    scenarioId: string;
+    ensureConfirmable: (quotation: StoredQuotation) => void;
+  }) {
+    return this.database.run({
+      brandId: key.brandId,
+      work: async (tx) => {
+        const locked = await lockQuotation({ tx, key });
+        if (locked.status !== "extracted") {
+          throw new ConflictException("Only extracted quotations can be confirmed");
+        }
+        if (locked.confirmedScenarioId === scenarioId) return;
+        if (locked.confirmedScenarioId !== null) {
+          throw new ConflictException("This quote is already confirmed with another scenario");
+        }
+        ensureConfirmable(await readQuotation({ tx, key }));
+        await tx
+          .update(quotes)
+          .set({ confirmedScenarioId: scenarioId, confirmedAt: sql`now()` })
+          .where(byId(key));
+      },
+    });
+  }
+}
+
+async function lockQuotation({ tx, key }: { tx: Tx; key: QuotationKey }) {
+  const [locked] = await tx
+    .select({ status: quotes.status, confirmedScenarioId: quotes.confirmedScenarioId })
+    .from(quotes)
+    .where(byId(key))
+    .for("update");
+  if (!locked) throw new NotFoundException("Quotation not found");
+  return locked;
+}
+
+async function lockEditable({ tx, key }: { tx: Tx; key: QuotationKey }) {
+  const locked = await lockQuotation({ tx, key });
+  if (locked.status !== "extracted") {
+    throw new ConflictException("Only extracted quotations can be reviewed");
+  }
+  if (locked.confirmedScenarioId !== null) {
+    throw new ConflictException("This quote is confirmed and can no longer be changed");
+  }
+}
+
+function scenarioOf(key: QuotationKey) {
+  return and(eq(quoteScenarios.brandId, key.brandId), eq(quoteScenarios.quoteId, key.id));
+}
+
+async function reviseScenario({
+  tx,
+  key,
+  scenarioId,
+  changes,
+}: {
+  tx: Tx;
+  key: QuotationKey;
+  scenarioId: string;
+  changes: ScenarioChanges;
+}) {
+  const [updated] = await tx
+    .update(quoteScenarios)
+    .set({
+      reviewedCurrency: changes.currency,
+      reviewedPaymentTerms: changes.paymentTerms,
+      reviewedLeadTime: changes.leadTime,
+    })
+    .where(and(scenarioOf(key), eq(quoteScenarios.id, scenarioId)))
+    .returning({ id: quoteScenarios.id });
+  if (!updated) throw new NotFoundException("Scenario not found");
+}
+
+async function reviseLine({
+  tx,
+  key,
+  lineId,
+  changes,
+}: {
+  tx: Tx;
+  key: QuotationKey;
+  lineId: string;
+  changes: LineChanges;
+}) {
+  const [updated] = await tx
+    .update(quoteLines)
+    .set({
+      productVariantId: await resolveVariant({ tx, brandId: key.brandId, changes }),
+      reviewedQuantity: changes.quantity,
+      reviewedUnitPrice: changes.unitPrice,
+      reviewedDiscountPercent: changes.discountPercent,
+    })
+    .where(
+      and(
+        eq(quoteLines.brandId, key.brandId),
+        eq(quoteLines.id, lineId),
+        inArray(
+          quoteLines.scenarioId,
+          tx.select({ id: quoteScenarios.id }).from(quoteScenarios).where(scenarioOf(key)),
+        ),
+      ),
+    )
+    .returning({ id: quoteLines.id });
+  if (!updated) throw new NotFoundException("Line not found");
+}
+
+async function resolveVariant({
+  tx,
+  brandId,
+  changes: { productVariantId },
+}: {
+  tx: Tx;
+  brandId: string;
+  changes: LineChanges;
+}) {
+  if (productVariantId === undefined) return undefined;
+  const ofBrand = eq(productVariants.brandId, brandId);
+  if (productVariantId === null) {
+    const exactMatch = tx
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .where(and(ofBrand, eq(productVariants.sku, quoteLines.quotedSku)));
+    return sql`(${exactMatch})`;
+  }
+  const [variant] = await tx
+    .select({ id: productVariants.id })
+    .from(productVariants)
+    .where(and(ofBrand, eq(productVariants.id, productVariantId)));
+  if (!variant) throw new NotFoundException("Product not found");
+  return variant.id;
+}
+
+async function readQuotation({ tx, key }: { tx: Tx; key: QuotationKey }) {
+  const [quotation] = await tx
+    .select({
+      ...summary,
+      sourceCells: quotes.sourceCells,
+      issues: quotes.issues,
+      reviewedSupplierName: quotes.reviewedSupplierName,
+      confirmedScenarioId: quotes.confirmedScenarioId,
+    })
+    .from(quotes)
+    .where(byId(key));
+  if (!quotation) throw new NotFoundException("Quotation not found");
+  const scenarios = quotation.status === "extracted" ? await readScenarios({ tx, key }) : [];
+  return { ...quotation, scenarios };
 }
 
 async function findVariantIdsBySku({
@@ -271,6 +445,9 @@ const scenarioFields = {
   paymentTerms: quoteScenarios.paymentTerms,
   leadTime: quoteScenarios.leadTime,
   quotedTotal: quoteScenarios.quotedTotal,
+  reviewedCurrency: quoteScenarios.reviewedCurrency,
+  reviewedPaymentTerms: quoteScenarios.reviewedPaymentTerms,
+  reviewedLeadTime: quoteScenarios.reviewedLeadTime,
   issues: quoteScenarios.issues,
   sourceCells: quoteScenarios.sourceCells,
 };
@@ -286,6 +463,9 @@ const lineFields = {
   unitPrice: quoteLines.unitPrice,
   discountPercent: quoteLines.discountPercent,
   quotedTotal: quoteLines.quotedTotal,
+  reviewedQuantity: quoteLines.reviewedQuantity,
+  reviewedUnitPrice: quoteLines.reviewedUnitPrice,
+  reviewedDiscountPercent: quoteLines.reviewedDiscountPercent,
   issues: quoteLines.issues,
   sourceCells: quoteLines.sourceCells,
 };

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, CircleAlert, LoaderCircle } from "lucide-react";
+import { Check, CheckCheck, CircleAlert, LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -86,7 +86,12 @@ function QuoteStatus({ quote }: { quote: Quote }) {
         </StatusBadge>
       );
     case "extracted":
-      return (
+      return quote.confirmedAt ? (
+        <StatusBadge variant="success">
+          <CheckCheck aria-hidden />
+          Quote confirmed
+        </StatusBadge>
+      ) : (
         <StatusBadge variant="success">
           <Check aria-hidden />
           Ready to review
@@ -120,6 +125,7 @@ function QuoteAction({ brandSlug, quote, isRetrying, onRetry }: QuoteActionProps
         <Link
           to="/$brandSlug/quotes/$quotationId"
           params={{ brandSlug, quotationId: quote.id }}
+          search={keepListPage}
           aria-label={`Open ${quote.fileName}`}
         >
           Open
@@ -143,9 +149,18 @@ function QuoteAction({ brandSlug, quote, isRetrying, onRetry }: QuoteActionProps
   return null;
 }
 
+function keepListPage({ page }: { page?: number }) {
+  return { page };
+}
+
+function supplierLabel(quote: Quote) {
+  return quote.supplierName ?? (quote.status === "extracted" ? "Supplier not identified" : "—");
+}
+
 interface QuotesTableProps {
   brandSlug: string;
   quotes: Quote[];
+  openQuoteId?: string;
   isUpdating: boolean;
   isRetrying: boolean;
   onRetry: (quote: Quote) => void;
@@ -154,10 +169,21 @@ interface QuotesTableProps {
 export function QuotesTable({
   brandSlug,
   quotes,
+  openQuoteId,
   isUpdating,
   isRetrying,
   onRetry,
 }: QuotesTableProps) {
+  if (openQuoteId) {
+    return (
+      <CompactQuotesTable
+        brandSlug={brandSlug}
+        quotes={quotes}
+        openQuoteId={openQuoteId}
+        isUpdating={isUpdating}
+      />
+    );
+  }
   return (
     <Table aria-busy={isUpdating} className={cn("transition-opacity", isUpdating && "opacity-60")}>
       <QuotesTableHeader />
@@ -194,6 +220,67 @@ export function QuotesTable({
             </TableCell>
           </TableRow>
         ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+interface CompactQuotesTableProps {
+  brandSlug: string;
+  quotes: Quote[];
+  openQuoteId: string;
+  isUpdating: boolean;
+}
+
+function CompactQuotesTable({
+  brandSlug,
+  quotes,
+  openQuoteId,
+  isUpdating,
+}: CompactQuotesTableProps) {
+  return (
+    <Table aria-busy={isUpdating} className={cn("transition-opacity", isUpdating && "opacity-60")}>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className="h-9 px-4 text-xs font-medium text-muted-foreground">
+            Quote
+          </TableHead>
+          <TableHead className="h-9 px-4 text-xs font-medium text-muted-foreground">
+            Status
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {quotes.map((quote) => {
+          const isOpen = quote.id === openQuoteId;
+          return (
+            <TableRow
+              key={quote.id}
+              data-state={isOpen ? "selected" : undefined}
+              className="data-[state=selected]:bg-blue-50 data-[state=selected]:shadow-[inset_2px_0_0_var(--link)]"
+            >
+              <TableCell className="max-w-0 p-0">
+                <Link
+                  to="/$brandSlug/quotes/$quotationId"
+                  params={{ brandSlug, quotationId: quote.id }}
+                  search={keepListPage}
+                  aria-current={isOpen ? "page" : undefined}
+                  aria-label={`Open ${quote.fileName}`}
+                  className="flex flex-col gap-0.5 px-4 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  <span className="truncate font-medium">{quote.fileName}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {supplierLabel(quote)} · Uploaded{" "}
+                    {uploadedFormat.format(new Date(quote.createdAt))}
+                  </span>
+                </Link>
+              </TableCell>
+              <TableCell className="w-0 px-4 py-2.5">
+                <QuoteStatus quote={quote} />
+              </TableCell>
+            </TableRow>
+          );
+        })}
       </TableBody>
     </Table>
   );

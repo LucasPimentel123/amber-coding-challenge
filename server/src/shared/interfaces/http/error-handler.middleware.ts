@@ -1,5 +1,6 @@
 import type { ErrorHandler, NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { BusinessRuleException } from "../../exceptions/business-rule.exception";
 import { ConflictException } from "../../exceptions/conflict.exception";
 import { LlmException, type LlmFailureReason } from "../../exceptions/llm.exception";
 import { NotFoundException } from "../../exceptions/not-found.exception";
@@ -32,6 +33,9 @@ export const handleError: ErrorHandler = (error, c) => {
   }
   if (error instanceof ConflictException) {
     return c.json(errorResponse({ code: "conflict", message: error.message }), 409);
+  }
+  if (error instanceof BusinessRuleException) {
+    return c.json(errorResponse({ code: "business_rule", message: error.message }), 422);
   }
   if (error instanceof NotFoundException) {
     return c.json(errorResponse({ code: "not_found", message: error.message }), 404);

@@ -23,6 +23,29 @@ export const productKeys = {
     [...productKeys.all(brandSlug), params] as const,
 };
 
+export const PRODUCT_SEARCH_LIMIT = 8;
+
+export function productSearchQueryOptions({
+  brandSlug,
+  search,
+}: {
+  brandSlug: string;
+  search: string;
+}) {
+  return queryOptions({
+    queryKey: [...productKeys.all(brandSlug), "search", search] as const,
+    queryFn: () =>
+      request(
+        productsEndpoint.$get({
+          param: { brandSlug },
+          query: { page: "1", pageSize: String(PRODUCT_SEARCH_LIMIT), search },
+        }),
+      ),
+    enabled: search.length > 0,
+    placeholderData: keepPreviousDataOfBrand(brandSlug),
+  });
+}
+
 export function productsQueryOptions({ brandSlug, params }: ProductsListInput) {
   return queryOptions({
     queryKey: productKeys.list({ brandSlug, params }),

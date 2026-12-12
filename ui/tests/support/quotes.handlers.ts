@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 
-import type { Quote, QuotesPage } from "@/features/quotes/quotes.queries";
+import type { Quote, QuoteDetail, QuotesPage } from "@/features/quotes/quotes.queries";
 
 type Respond<Input, Output> = (input: Input) => Output | Response | Promise<Output | Response>;
 
@@ -15,7 +15,7 @@ interface UploadRequest {
   file: FormDataEntryValue | null;
 }
 
-interface RetryRequest {
+interface QuoteRequest {
   brandSlug: string;
   quotationId: string;
 }
@@ -46,7 +46,7 @@ export function uploadQuoteHandler(respond: Respond<UploadRequest, Quote>) {
   });
 }
 
-export function retryQuoteHandler(respond: Respond<RetryRequest, Quote>) {
+export function retryQuoteHandler(respond: Respond<QuoteRequest, Quote>) {
   return http.post("*/api/brands/:brandSlug/quotations/:quotationId/retry", async ({ params }) => {
     const result = await respond({
       brandSlug: String(params.brandSlug),
@@ -56,4 +56,42 @@ export function retryQuoteHandler(respond: Respond<RetryRequest, Quote>) {
       ? result
       : HttpResponse.json({ data: result }, { status: 202 });
   });
+}
+
+export function quoteHandler(respond: Respond<QuoteRequest, QuoteDetail>) {
+  return http.get("*/api/brands/:brandSlug/quotations/:quotationId", async ({ params }) => {
+    const result = await respond({
+      brandSlug: String(params.brandSlug),
+      quotationId: String(params.quotationId),
+    });
+    return result instanceof Response ? result : HttpResponse.json({ data: result });
+  });
+}
+
+interface QuoteChangeRequest extends QuoteRequest {
+  path: string;
+  body: unknown;
+}
+
+export function quoteChangeHandler(respond: Respond<QuoteChangeRequest, QuoteDetail>) {
+  const handle = async ({
+    params,
+    request,
+  }: {
+    params: Record<string, string | readonly string[] | undefined>;
+    request: Request;
+  }) => {
+    const result = await respond({
+      brandSlug: String(params.brandSlug),
+      quotationId: String(params.quotationId),
+      path: new URL(request.url).pathname,
+      body: await request.json(),
+    });
+    return result instanceof Response ? result : HttpResponse.json({ data: result });
+  };
+  return [
+    http.patch("*/api/brands/:brandSlug/quotations/:quotationId", handle),
+    http.patch("*/api/brands/:brandSlug/quotations/:quotationId/*", handle),
+    http.post("*/api/brands/:brandSlug/quotations/:quotationId/confirm", handle),
+  ];
 }

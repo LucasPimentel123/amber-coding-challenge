@@ -4,11 +4,24 @@ import { bodyLimit } from "hono/body-limit";
 import { errorResponse } from "../../../../shared/interfaces/http/error-response";
 import { rejectInvalidRequest } from "../../../../shared/interfaces/http/validation";
 import type { BrandScopeEnv } from "../../../catalog/interfaces/http/brand-scope.middleware";
+import type ConfirmQuotationUseCase from "../../application/use-cases/confirm-quotation.usecase";
+import type GetQuotationUseCase from "../../application/use-cases/get-quotation.usecase";
 import type RetryQuotationUseCase from "../../application/use-cases/retry-quotation.usecase";
+import type ReviseQuotationUseCase from "../../application/use-cases/revise-quotation.usecase";
 import type UploadQuotationUseCase from "../../application/use-cases/upload-quotation.usecase";
 import { formatMegabytes, WORKBOOK_LIMITS } from "../../domain/rules/workbook-limits";
 import type { QuotationQueries } from "../../domain/repositories/quotation.repository.interface";
-import { listRequest, quotationRequest, uploadRequest } from "./requests/quotation.request";
+import {
+  confirmRequest,
+  lineRequest,
+  lineRevisionRequest,
+  listRequest,
+  quotationRequest,
+  quotationRevisionRequest,
+  scenarioRequest,
+  scenarioRevisionRequest,
+  uploadRequest,
+} from "./requests/quotation.request";
 
 const MULTIPART_OVERHEAD = 64 * 1024;
 const { maxFileBytes } = WORKBOOK_LIMITS;
@@ -27,10 +40,16 @@ export function quotationRoutes({
   upload,
   retry,
   queries,
+  getQuotation,
+  revise,
+  confirm,
 }: {
   upload: UploadQuotationUseCase;
   retry: RetryQuotationUseCase;
   queries: QuotationQueries;
+  getQuotation: GetQuotationUseCase;
+  revise: ReviseQuotationUseCase;
+  confirm: ConfirmQuotationUseCase;
 }) {
   const validateId = zValidator("param", quotationRequest, rejectInvalidRequest);
   return new Hono<BrandScopeEnv>()
@@ -60,10 +79,64 @@ export function quotationRoutes({
       return c.json(await queries.list({ brandId: c.var.brand.id, ...c.req.valid("query") }));
     })
     .get("/quotations/:quotationId", validateId, async (c) => {
-      const data = await queries.findById({
+      const data = await getQuotation.execute({
         brandId: c.var.brand.id,
         id: c.req.valid("param").quotationId,
       });
       return c.json({ data });
-    });
+    })
+    .patch(
+      "/quotations/:quotationId",
+      validateId,
+      zValidator("json", quotationRevisionRequest, rejectInvalidRequest),
+      async (c) => {
+        const data = await revise.execute({
+          brandId: c.var.brand.id,
+          id: c.req.valid("param").quotationId,
+          revision: { target: "quotation", ...c.req.valid("json") },
+        });
+        return c.json({ data });
+      },
+    )
+    .patch(
+      "/quotations/:quotationId/scenarios/:scenarioId",
+      zValidator("param", scenarioRequest, rejectInvalidRequest),
+      zValidator("json", scenarioRevisionRequest, rejectInvalidRequest),
+      async (c) => {
+        const { quotationId, scenarioId } = c.req.valid("param");
+        const data = await revise.execute({
+          brandId: c.var.brand.id,
+          id: quotationId,
+          revision: { target: "scenario", scenarioId, changes: c.req.valid("json") },
+        });
+        return c.json({ data });
+      },
+    )
+    .patch(
+      "/quotations/:quotationId/lines/:lineId",
+      zValidator("param", lineRequest, rejectInvalidRequest),
+      zValidator("json", lineRevisionRequest, rejectInvalidRequest),
+      async (c) => {
+        const { quotationId, lineId } = c.req.valid("param");
+        const data = await revise.execute({
+          brandId: c.var.brand.id,
+          id: quotationId,
+          revision: { target: "line", lineId, changes: c.req.valid("json") },
+        });
+        return c.json({ data });
+      },
+    )
+    .post(
+      "/quotations/:quotationId/confirm",
+      validateId,
+      zValidator("json", confirmRequest, rejectInvalidRequest),
+      async (c) => {
+        const data = await confirm.execute({
+          brandId: c.var.brand.id,
+          id: c.req.valid("param").quotationId,
+          ...c.req.valid("json"),
+        });
+        return c.json({ data });
+      },
+    );
 }

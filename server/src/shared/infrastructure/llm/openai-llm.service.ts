@@ -4,13 +4,13 @@ import OpenAI, {
   InternalServerError,
   RateLimitError,
 } from "openai";
-import { zodTextFormat } from "openai/helpers/zod";
 import type { ParsedResponse } from "openai/resources/responses/responses";
 import type { ReasoningEffort } from "openai/resources/shared";
 import * as z from "zod";
 import type { LlmService, StructuredOutputRequest } from "../../domain/services/llm.service";
 import { LlmException } from "../../exceptions/llm.exception";
 import { OPENAI_ENV } from "./openai.config";
+import { toOpenAiTextFormat } from "./openai-text-format";
 
 // OpenAI answers an exhausted credit balance with 429, like a rate limit, but waiting doesn't fix it.
 const INSUFFICIENT_QUOTA = "insufficient_quota";
@@ -52,7 +52,7 @@ export default class OpenAiLlmService implements LlmService {
         model: this.model,
         instructions,
         input,
-        text: { format: zodTextFormat(schema, schemaName) },
+        text: { format: toOpenAiTextFormat({ schema, schemaName }) },
         reasoning: this.reasoningEffort ? { effort: this.reasoningEffort } : undefined,
         store: false,
       });

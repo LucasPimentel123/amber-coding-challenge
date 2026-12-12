@@ -2,6 +2,7 @@ import type {
   LlmService,
   StructuredOutputRequest,
 } from "../../../src/shared/domain/services/llm.service";
+import { toOpenAiTextFormat } from "../../../src/shared/infrastructure/llm/openai-text-format";
 
 export default class FakeLlmService implements LlmService {
   readonly requests: StructuredOutputRequest<unknown>[] = [];
@@ -12,6 +13,7 @@ export default class FakeLlmService implements LlmService {
   }
 
   async generateStructured<T>(request: StructuredOutputRequest<T>): Promise<T> {
+    toOpenAiTextFormat({ schema: request.schema, schemaName: request.schemaName });
     this.requests.push(request);
     if (this.answers.length === 0) {
       throw new Error(`FakeLlmService has no answer left for "${request.schemaName}"`);

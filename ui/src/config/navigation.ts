@@ -37,7 +37,7 @@ export const navSections: readonly NavSection[] = [
       description: "Supplier quotes uploaded by your team",
       heading: "Quotes aren’t available yet",
       body: "Upload a supplier’s XLSX quote, review the extracted line items and match them to your catalog before negotiating.",
-      milestone: "Planned for V2 · Quotation Upload & Extraction",
+      milestone: "Planned for V2 · Quotation Import & Matching",
     },
   },
   {
@@ -50,7 +50,7 @@ export const navSections: readonly NavSection[] = [
       description: "Brand agent negotiations with your suppliers",
       heading: "Negotiations aren’t available yet",
       body: "The brand agent will use a confirmed quote as its baseline, negotiate with each supplier agent and explain which offer it recommends.",
-      milestone: "Planned for V4 · AI Negotiation Engine",
+      milestone: "Planned for V3 · AI Negotiation & Recommendation",
     },
   },
   {
@@ -62,7 +62,7 @@ export const navSections: readonly NavSection[] = [
       description: "Purchase orders your brand has issued",
       heading: "Orders aren’t available yet",
       body: "Convert a winning negotiation into a purchase order and track every order your brand has issued, with its status and source negotiation.",
-      milestone: "Planned for V6 · Purchase Order Management",
+      milestone: "Planned for V4 · Purchase Orders",
     },
   },
 ];

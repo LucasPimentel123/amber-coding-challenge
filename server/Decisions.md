@@ -18,7 +18,7 @@ brands (`valden`: 9,133, `solenne`: 920) and four columns: `brand, sku, name, co
 - `(brand, sku)` is unique.
 
 In this challenge `products.csv` is the **immutable source of truth**. The catalog is seeded from it and
-never edited through the app. No version (V1 to V7) needs catalog editing, attribute management or
+never edited through the app. The challenge does not require catalog editing, attribute management or
 dynamic product types. Quotations, negotiations and POs only look products up by SKU, name and search.
 
 ### Decision
@@ -41,7 +41,7 @@ product_variants   id, brand_id, product_id, sku, color, size NULL    UNIQUE (br
 
 - **Flat table, one row per SKU.** This is the CSV shape. It repeats the product name on every variant
   and shows about 9k near-duplicate rows in the catalog instead of about 600 products. It also makes
-  V3 matching harder, because SKU typos (`0PP027`, `EKA03`, `PHS8`) are almost always in the style
+  matching harder, because SKU typos (`0PP027`, `EKA03`, `PHS8`) are almost always in the style
   segment.
 - **Generic options (`option_names text[]` on the product, `options jsonb` on the variant).** This
   supports any product type. Our catalog has only two fixed dimensions (color and size) and is immutable, so the flexibility has no use here yet.
@@ -79,7 +79,8 @@ Three facts about this project shaped the choice:
   same four layers: `domain`, `application`, `infrastructure`, `interfaces`. Dependencies point to
   `domain`. The layers are described in [AGENTS.md](AGENTS.md).
 - **Functional core, imperative shell.** Business decisions are pure functions in `domain/rules`,
-  tested without mocks. Everything that does I/O is a class with constructor injection.
+  tested without mocks. Modules inject repositories and external adapters. A simple read can use
+  an injected query function directly, with the same brand isolation as other operations.
 - **AI proposes, the domain decides.** LLM output is treated as untrusted input and goes through a
   domain rule before it becomes state. The 60% capacity limit, for example, is enforced by a rule and
   not by a prompt, and the ranking is computed while the LLM only writes the explanation.
@@ -133,7 +134,7 @@ no users yet. With auth, the policy would read the brand from the user's session
 - **`auth.uid()` as in production.** Needs Supabase Auth or an equivalent JWT, which the challenge
   doesn't have.
 - **A transaction per request.** It would hold a connection and a transaction open during the LLM calls
-  of the negotiation (V4). The transaction lasts one repository call instead.
+  of the negotiation. The transaction lasts one repository call instead.
 
 ### Cost
 

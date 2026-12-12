@@ -5,9 +5,11 @@ description: Review a pull request in this repo (server and ui) for behavior-bre
 
 # Review instructions
 
-## What Important means here
+## Review priorities
 
-Reserve 🔴 Important for findings that would break behavior:
+Follow the [review priorities](../../../AGENTS.md#pull-request-reviews). Mark a finding 🔴 Blocking
+only when it violates an acceptance criterion, breaks a common workflow or puts security or data
+integrity at risk. Identify the input or action and the observable consequence.
 
 - **Brand data leaks across brands.** A query or repository method over brand-scoped data that does
   not filter by `brandId`, a use case or repository method whose object argument does not require
@@ -18,40 +20,24 @@ Reserve 🔴 Important for findings that would break behavior:
   `UNIQUE (brand_id, id)`, a brand-scoped table without `brandIsolationPolicy(t.brandId)`, or a
   repository over brand-scoped data that queries `db` directly instead of
   `BrandScopedDatabase.run({ brandId, work })`.
-- **A state-changing operation is not idempotent.** Every operation that changes state (seed, upload
-  and extraction, matching confirmation, negotiation turns and runners, PO issuing, retried LLM calls)
-  must converge to the correct state however many times it runs and wherever the previous run
-  stopped. Flag it when running it twice (a retry, a double click, a restarted runner) creates a
-  second row or applies an effect twice; when a step replays what the previous run meant to do (a
-  counter incremented, a list appended, a step index trusted from the request) instead of reading the
-  current state and applying only the difference; when a check-then-insert sits outside a transaction;
-  when a lock, temporary file, half-written record or claimed job left by a crash is not recognizable
-  as stale by evidence that holds wherever the run stopped (e.g. a lease with an expiry); or when a
-  file is written in place instead of to a temporary path renamed into place. If the outcome depends
-  on what a previous run left behind, a reconciliation step must exist. Name the retry or crash point
-  and the wrong state it produces.
+- **Duplicate effects.** Trace retries, double clicks and concurrent requests where they can change
+  business state. Show the sequence that duplicates a confirmation, negotiation turn, capacity change
+  or PO, or leaves an operation in an incorrect state. Follow the issue's intended retry behavior.
 - **Wrong business results.** Incorrect totals, quantities, prices, statuses or state transitions in
   quotations, negotiations or purchase orders; a race that lets the same quotation, offer or PO be
   confirmed, accepted or issued twice.
 - **Bad input accepted silently.** An XLSX, CSV row or API payload parsed wrong or partially instead of
   rejected with an error that names the file, line or field.
-- **Data integrity.** A side effect that reports success (event, message, response) running inside
-  the transaction instead of after the commit; raw `sql`/`sql.raw` with hand-written column names.
-- **Errors surface as 500s or leak internals.** A domain exception carrying an HTTP status, a route
-  mapping errors itself instead of throwing from `shared/exceptions/` and letting the global handler
-  (`handleError` in `shared/interfaces/http/error-handler.middleware.ts`) map it, or a new exception
-  with no mapping there. Every error response has the `{ error: { code, message } }` body, with the
-  code in `ErrorCode`; a request schema rejects through `rejectInvalidRequest`.
+- **Data integrity.** A response or event reports success before the transaction commits.
+- **Error handling.** A common input produces a 500, leaks internals or breaks the API contract.
 
-Everything else (naming, structure, style, missing tests for non-critical paths) is a 🟡 Nit unless
-it hides one of the above.
+Mark recoverable edge cases, usability and maintainability findings 🟡 Non-blocking. Mark style and
+speculative suggestions Optional. Avoid requesting production infrastructure for hypothetical failures.
 
-## Blast radius: sweep beyond the diff
+## Related failures
 
-When the diff fixes a bug that follows a pattern (e.g. an ungated `captureException`, a
-wrong import depth, a missing guard), grep for the SAME pattern in sibling files/routes and
-report the count and locations. A fix that leaves 18 identical instances untouched is
-incomplete — say so in the summary. Cite the sibling occurrences with `file:line`.
+Check sibling paths when they share the affected behavior. Separate unrelated pre-existing findings
+from blockers for the current issue.
 
 ## Evidence bar
 
@@ -60,10 +46,9 @@ incomplete — say so in the summary. Cite the sibling occurrences with `file:li
   with a `file:line` citation proving the property (e.g. "atomic because X takes the lock at
   `foo.ts:42`"). An unverified positive is worse than silence — omit it.
 
-## Cap the nits
+## Keep reviews short
 
-Report at most five 🟡 Nits per review. If there are more, add "plus N similar items" to the
-summary instead of posting them inline. If everything found is a Nit, open the summary with
+Report at most five non-blocking and optional items combined. If there are no blockers, open with
 "No blocking issues."
 
 ## Always check
@@ -100,11 +85,11 @@ summary instead of posting them inline. If everything found is a Nit, open the s
 - **Placement.** Code with `await` is not in `domain`. An `if` about price, quantity, status or
   eligibility is a pure function in `domain/rules`, with time and ids passed in. Step ordering is a use
   case.
-- **Use cases** are one class per file with a single `execute({ brandId, ... })` taking one object argument and dependencies typed
-  by domain interfaces, injected through the constructor. Rules are imported directly, never injected
-  or mocked.
-- **Routes** validate with a Zod schema from `requests/`, call one use case and return the status: no
-  business rule and no database access.
+- **Use cases** coordinate multiple steps with injected dependencies and a single `execute` method.
+  A simple read can skip the use case. Rules are imported directly, never injected or mocked.
+- **Routes** validate with Zod, call a use case or an injected typed query for a simple read and
+  return the status. Keep business decisions and SQL out of routes. Check brand scope and RLS
+  for standalone queries just as for repositories.
 - **Wiring.** Only `<module>.module.ts` calls `new` on concrete classes; a new module is mounted in
   `app.ts`.
 - **Between modules** dependencies follow `catalog ← quotations ← negotiations ← purchase-orders`. A
@@ -119,7 +104,7 @@ After the first standard review, subsequent on-demand re-reviews use the
 latest reviewed GitHub `commit_id` as the baseline, revalidate every standard review posted
 at that SHA, and use the command's frozen PR head as the endpoint. Review only commits and
 hunks in that SHA range; unchanged code may be read for context but is not a new-finding
-surface. Re-check prior Important findings against current HEAD (an omitted fix can remain
-Important), suppress prior Nits, and never invent new findings whose root cause is wholly
+surface. Re-check prior blockers against current HEAD, suppress prior non-blocking and optional
+findings, and never invent new findings whose root cause is wholly
 outside the delta. If the requested head equals the reviewed SHA, run a full pass over the
 command's frozen target-merge-base-to-head snapshot instead of an empty delta.

@@ -12,12 +12,14 @@
     "test": "bun --bun vitest run",
     "test:unit": "bun --bun vitest run --project unit",
     "test:integration": "bun --bun vitest run --project integration",
-    "test:watch": "bun --bun vitest"
+    "test:watch": "bun --bun vitest",
+    "test:evals": "bun --bun vitest run --config vitest.evals.config.ts"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.7.0",
+    "openai": "^7.74.0",
     "postgres": "^3.4.5",
     "zod": "^4.6.7"
   },

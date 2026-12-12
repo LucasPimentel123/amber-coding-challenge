@@ -2,6 +2,7 @@ import type {
   LlmService,
   StructuredOutputRequest,
 } from "../../../src/shared/domain/services/llm.service";
+import { LlmException } from "../../../src/shared/exceptions/llm.exception";
 import { toOpenAiTextFormat } from "../../../src/shared/infrastructure/llm/openai-text-format";
 
 export default class FakeLlmService implements LlmService {
@@ -20,6 +21,10 @@ export default class FakeLlmService implements LlmService {
     }
     const answer = this.answers.shift();
     if (answer instanceof Error) throw answer;
-    return request.schema.parse(answer);
+    const result = request.schema.safeParse(answer);
+    if (!result.success) {
+      throw LlmException.invalidOutput({ schemaName: request.schemaName, cause: result.error });
+    }
+    return result.data;
   }
 }

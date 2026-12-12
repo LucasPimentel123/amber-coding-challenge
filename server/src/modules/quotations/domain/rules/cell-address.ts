@@ -5,7 +5,7 @@ export interface CellPosition {
 
 const COLUMN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const COLUMN_BASE = COLUMN_LETTERS.length;
-const CELL_ADDRESS = /^([A-Z]+)([1-9][0-9]*)$/;
+export const CELL_ADDRESS = /^([A-Z]+)([1-9][0-9]*)$/;
 const RANGE_SEPARATOR = ":";
 
 export function toCellAddress({ row, column }: CellPosition): string {

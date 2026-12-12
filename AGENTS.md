@@ -12,6 +12,30 @@ recommends the best offer, and the brand converts it into a Purchase Order.
   criteria are the source of truth for scope.
 - The catalog covers multiple brands. Brand data must never leak across brands.
 
+## Scope and delivery
+
+The brief estimates 14–20 hours of focused work. Follow the issue order in [ROADMAP.md](ROADMAP.md)
+and use each milestone's demo to decide when to move on.
+
+- `priority:p0` covers the required buyer journey, security, data integrity, critical tests and
+  handoff (run instructions and video).
+- `priority:p1` covers review UX, polish, additional coverage and explanatory docs after P0 works.
+- `priority:p2` covers production improvements outside the challenge.
+
+Choose the smallest change that meets the issue's acceptance criteria. Reuse the current stack
+and discuss new architectural dependencies before introducing them. Fix failures on common inputs
+and anything that risks wrong commercial data or cross-brand access. Defer uncommon recoverable
+cases until there is evidence they matter. Keep tests focused on business rules, critical failures
+and integration boundaries.
+
+## Pull request reviews
+
+- **Blocking** findings break an acceptance criterion, common workflow, security, brand isolation
+  or data integrity. Give a concrete example and resolve these before merging.
+- **Non-blocking** findings concern recoverable edge cases, usability or maintainability. Keep fixes
+  proportional to their impact. Defer unrelated improvements.
+- **Optional** suggestions cover style or speculative improvements. They do not hold up delivery.
+
 ## Layout
 
 - `server/`: API (Bun + Hono, Postgres). Read [server/AGENTS.md](server/AGENTS.md) before changing it.
@@ -23,8 +47,8 @@ recommends the best offer, and the brand converts it into a Purchase Order.
 - Everything runs in Docker: `docker compose up --build`, then open http://localhost:5173.
   Run tooling inside containers (`docker compose exec server bun ...`); nothing is installed on the host.
 - The backend is a modular monolith: one API, one database, organized by domain module.
-- Keep changes scoped to the issue being worked on; discuss before making architecture decisions
-  that aren't settled yet (e.g. LLM provider, orchestration).
+- Keep changes scoped to the issue being worked on. Discuss open architecture choices such as
+  negotiation orchestration before committing to them.
 - Comments: write one only for information that cannot be inferred from the codebase itself, such as
   the behavior of an external component that isn't documented. Otherwise the code is the source of
   information: no comments that restate the code, label sections, or repeat what the docs in this repo

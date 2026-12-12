@@ -20,15 +20,16 @@ import type {
   QuotationRevision,
   ScenarioChanges,
 } from "../../domain/types/quotation-revision";
+import { UPLOAD_STATUSES, type UploadStatus } from "../../domain/types/quotation-status";
 import type { VerifiedQuotation, VerifiedScenario } from "../../domain/types/verified-quotation";
 import { quoteLines, quotes, quoteScenarios } from "./quotations.schema";
 
 const summary = {
   id: quotes.id,
-  fileName: quotes.fileName,
+  fileName: sql<string>`${quotes.fileName}`,
   supplierName: quotes.supplierName,
   quotedOn: quotes.quotedOn,
-  status: quotes.status,
+  status: sql<UploadStatus>`${quotes.status}`,
   extractionError: quotes.extractionError,
   confirmedAt: quotes.confirmedAt,
   createdAt: quotes.createdAt,
@@ -41,8 +42,12 @@ const listedSummary = {
   >`coalesce(${quotes.reviewedSupplierName}, ${quotes.supplierName})`.as("supplier_name"),
 };
 
+function uploadsForBrand({ brandId }: { brandId: string }) {
+  return and(eq(quotes.brandId, brandId), inArray(quotes.status, UPLOAD_STATUSES));
+}
+
 function byId({ brandId, id }: QuotationKey) {
-  return and(eq(quotes.brandId, brandId), eq(quotes.id, id));
+  return and(uploadsForBrand({ brandId }), eq(quotes.id, id));
 }
 
 function pending(key: QuotationKey) {
@@ -111,7 +116,7 @@ export default class DrizzleQuotationRepository implements QuotationRepository {
           .select({ content: quotes.originalFile })
           .from(quotes)
           .where(pending(key));
-        return row?.content;
+        return row?.content ?? undefined;
       },
     });
   }
@@ -154,7 +159,7 @@ export default class DrizzleQuotationRepository implements QuotationRepository {
     return this.database.run({
       brandId,
       work: async (tx) => {
-        const filter = eq(quotes.brandId, brandId);
+        const filter = uploadsForBrand({ brandId });
         const [{ total }] = await tx.select({ total: count() }).from(quotes).where(filter);
         const data = await tx
           .select(listedSummary)

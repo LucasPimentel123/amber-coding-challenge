@@ -67,6 +67,25 @@ async function setup(answers: unknown[] = []) {
   return { ...server, llm, brand, path, request, upload };
 }
 
+it("keeps negotiated quotes out of the upload list, review and confirmation flow", async () => {
+  const { brand, path, request } = await setup();
+  const brandId = brand.id;
+  const upload = await createQuote({ brandId });
+  const offer = await createQuote({ brandId, status: "negotiated", fileName: null, originalFile: null });
+  const scenario = await createQuoteScenario({ brandId, quoteId: offer.id });
+  const list = await request(path);
+  expect(list.pagination.total).toBe(1);
+  expect(list.data).toMatchObject([{ id: upload.id }]);
+  const detail = `${path}/${offer.id}`;
+  expect((await request(detail)).status).toBe(404);
+  const confirm = await request(`${detail}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ scenarioId: scenario.id }),
+  });
+  expect(confirm.status).toBe(404);
+});
+
 it("accepts concurrent uploads once and reopens ordered verified values, terms and warnings", async () => {
   const pending = Promise.withResolvers<typeof answer>();
   const { upload, request, path, llm, drained } = await setup([pending.promise]);

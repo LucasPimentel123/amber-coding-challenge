@@ -46,8 +46,8 @@ export const quotes = pgTable(
   {
     brandId: uuid().notNull(),
     id: uuid().primaryKey().defaultRandom(),
-    fileName: text().notNull(),
-    originalFile: bytea().notNull(),
+    fileName: text(),
+    originalFile: bytea(),
     fileHash: bytea().generatedAlwaysAs((): SQL => sql`sha256(${quotes.originalFile})`),
     status: text({ enum: QUOTATION_STATUSES }).notNull().default("processing"),
     extractionError: text(),
@@ -72,7 +72,12 @@ export const quotes = pgTable(
     ),
     unique("quotes_brand_id_id_key").on(t.brandId, t.id),
     unique("quotes_brand_id_file_hash_key").on(t.brandId, t.fileHash),
-    check("quotes_status_check", inArray(t.status, QUOTATION_STATUSES).inlineParams()),
+    check("quotes_allowed_status_check", inArray(t.status, QUOTATION_STATUSES).inlineParams()),
+    check(
+      "quotes_file_check",
+      sql`(${t.fileName} IS NULL) = (${t.status} = 'negotiated')
+          AND (${t.originalFile} IS NULL) = (${t.status} = 'negotiated')`,
+    ),
     check(
       "quotes_extraction_error_check",
       sql`(${t.status} = 'failed' AND ${t.extractionError} IS NOT NULL AND btrim(${t.extractionError}) <> '')

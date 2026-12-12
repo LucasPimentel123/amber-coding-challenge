@@ -1,7 +1,7 @@
 import type { PageRequest, Pagination } from "../../../../shared/domain/types/page";
 import type { ProductVariant } from "../../../catalog/domain/types/product";
 import type { QuotationRevision } from "../types/quotation-revision";
-import type { QuotationStatus } from "../types/quotation-status";
+import type { UploadStatus } from "../types/quotation-status";
 import type {
   VerifiedQuotation,
   VerifiedScenario,
@@ -24,7 +24,7 @@ export interface QuotationSummary {
   fileName: string;
   supplierName: string | null;
   quotedOn: string | null;
-  status: QuotationStatus;
+  status: UploadStatus;
   extractionError: string | null;
   confirmedAt: Date | null;
   createdAt: Date;

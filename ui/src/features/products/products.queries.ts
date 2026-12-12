@@ -2,8 +2,8 @@ import { queryOptions } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 
 import { brandKeys, keepPreviousDataOfBrand } from "@/features/brands/brands.queries";
-import type { ProductsListParams } from "@/features/products/products-list-params";
 import { api, request } from "@/lib/api/client";
+import type { PageSearch } from "@/lib/page-search";
 
 export const PRODUCTS_PAGE_SIZE = 25;
 
@@ -14,7 +14,7 @@ export type Product = ProductsPage["data"][number];
 
 interface ProductsListInput {
   brandSlug: string;
-  params: ProductsListParams;
+  params: PageSearch;
 }
 
 export const productKeys = {

@@ -126,6 +126,34 @@ it("links the same exact SKU across scenarios even when a price fails verificati
   ]);
 });
 
+it("keeps line positions and quantities within each scenario across insert batches", async () => {
+  const items = Array.from({ length: 501 }, (_, i) => ({ sku: `SKU-${i + 1}`, cell: `A${i + 2}` }));
+  const cells = items.map(({ sku, cell }) => text(cell, sku));
+  const content = buildXlsx({
+    sheets: [{ name: "Prices", cells: [...cells, number("B1", 20), number("C1", 40)] }],
+  });
+  const scenarios = [field("20", "B1"), field("40", "C1")].map((quantity) => ({
+    ...answer.scenarios[0],
+    leadTime: null,
+    lines: items.map(({ sku, cell }) => ({
+      ...answer.scenarios[0].lines[0],
+      quotedSku: field(sku, cell),
+      quantity,
+      unitPrice: null,
+    })),
+  }));
+  const { upload, drained, request, path } = await setup([{ ...answer, supplierName: null, scenarios }]);
+  const { data: quote } = await upload(path, content);
+  await drained();
+
+  const { data } = await request(path + "/" + quote.id);
+  expect(data.scenarios).toMatchObject(
+    ["20", "40"].map((quantity) => ({
+      lines: items.map(({ sku }, i) => ({ quotedSku: sku, position: i + 1, quantity })),
+    })),
+  );
+});
+
 it("keeps typos, partial, missing and other-brand SKUs unlinked without losing source data", async () => {
   const skus = ["0PP027-FNV-28-30", "OPP027-FNV-28", null, "CFS001-ICB-10"];
   const scenario = answer.scenarios[0];

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { pageOffset, toPagination } from "../../../../shared/domain/rules/pagination";
 import type { PageRequest } from "../../../../shared/domain/types/page";
@@ -6,6 +6,7 @@ import { ConflictException } from "../../../../shared/exceptions/conflict.except
 import { NotFoundException } from "../../../../shared/exceptions/not-found.exception";
 import type { Tx } from "../../../../shared/infrastructure/database";
 import type BrandScopedDatabase from "../../../../shared/infrastructure/database/brand-scoped-database";
+import { inBatches } from "../../../../shared/infrastructure/database/in-batches";
 import { productVariants } from "../../../catalog/infrastructure/database/catalog.schema";
 import { selectVariants } from "../../../catalog/infrastructure/database/product.repository";
 import type {
@@ -113,9 +114,12 @@ export default class DrizzleQuotationRepository implements QuotationRepository {
           .returning({ id: quotes.id });
         if (!updated) return;
         const variantIds = await findVariantIdsBySku({ tx, brandId: key.brandId, scenarios });
-        for (const [index, scenario] of scenarios.entries()) {
-          await saveScenario({ tx, key, scenario, position: index + 1, variantIds });
-        }
+        const { scenarioRows, lineRows } = buildScenarioRows({ key, scenarios, variantIds });
+        await inBatches({
+          items: scenarioRows,
+          run: (batch) => tx.insert(quoteScenarios).values(batch),
+        });
+        await inBatches({ items: lineRows, run: (batch) => tx.insert(quoteLines).values(batch) });
       },
     });
   }
@@ -193,34 +197,32 @@ async function findVariantIdsBySku({
   return new Map(variants.map(({ sku, id }) => [sku, id]));
 }
 
-async function saveScenario({
-  tx,
+function buildScenarioRows({
   key,
-  scenario,
-  position,
+  scenarios,
   variantIds,
 }: {
-  tx: Tx;
   key: QuotationKey;
-  scenario: VerifiedScenario;
-  position: number;
+  scenarios: VerifiedScenario[];
   variantIds: ReadonlyMap<string, string>;
 }) {
-  const { lines, ...fields } = scenario;
   const { brandId, id: quoteId } = key;
-  const [saved] = await tx
-    .insert(quoteScenarios)
-    .values({ brandId, quoteId, position, ...fields })
-    .returning({ id: quoteScenarios.id });
-  await tx.insert(quoteLines).values(
-    lines.map((line, index) => ({
-      brandId,
-      scenarioId: saved.id,
-      position: index + 1,
-      ...line,
-      productVariantId: line.quotedSku === null ? null : variantIds.get(line.quotedSku) ?? null,
-    })),
-  );
+  const scenarioRows: (typeof quoteScenarios.$inferInsert)[] = [];
+  const lineRows: (typeof quoteLines.$inferInsert)[] = [];
+  for (const [index, { lines, ...fields }] of scenarios.entries()) {
+    const scenarioId = randomUUID();
+    scenarioRows.push({ brandId, quoteId, id: scenarioId, position: index + 1, ...fields });
+    for (const [lineIndex, line] of lines.entries()) {
+      lineRows.push({
+        brandId,
+        scenarioId,
+        position: lineIndex + 1,
+        ...line,
+        productVariantId: line.quotedSku === null ? null : variantIds.get(line.quotedSku) ?? null,
+      });
+    }
+  }
+  return { scenarioRows, lineRows };
 }
 
 async function readScenarios({ tx, key }: { tx: Tx; key: QuotationKey }) {

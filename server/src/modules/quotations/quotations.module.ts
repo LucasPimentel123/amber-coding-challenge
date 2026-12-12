@@ -3,12 +3,13 @@ import { db } from "../../shared/infrastructure/database";
 import BrandScopedDatabase from "../../shared/infrastructure/database/brand-scoped-database";
 import { createLlmService, LLM_PROVIDERS } from "../../shared/infrastructure/llm";
 import QuotationExtractionService from "./application/services/quotation-extraction.service";
+import QuotationProcessor from "./application/services/quotation-processor.service";
 import WorkbookIntakeService from "./application/services/workbook-intake.service";
 import ProcessQuotationUseCase from "./application/use-cases/process-quotation.usecase";
 import RetryQuotationUseCase from "./application/use-cases/retry-quotation.usecase";
 import UploadQuotationUseCase from "./application/use-cases/upload-quotation.usecase";
 import DrizzleQuotationRepository from "./infrastructure/database/quotation.repository";
-import QuotationProcessor from "./infrastructure/processing/quotation-processor";
+import { logProcessingFailure } from "./infrastructure/log-processing-failure";
 import XlsxWorkbookReader from "./infrastructure/xlsx/xlsx-workbook-reader";
 import { quotationRoutes } from "./interfaces/http/quotations.routes";
 
@@ -19,11 +20,12 @@ export function createQuotationsModule({
 } = {}) {
   const repository = new DrizzleQuotationRepository(new BrandScopedDatabase(db));
   const processQuotation = new ProcessQuotationUseCase({
+    logFailure: logProcessingFailure,
     repository,
     intake: new WorkbookIntakeService({ workbookReader: new XlsxWorkbookReader() }),
     extraction: new QuotationExtractionService({ llm }),
   });
-  const processor = new QuotationProcessor(processQuotation);
+  const processor = new QuotationProcessor({ processQuotation, logFailure: logProcessingFailure });
   const dependencies = { repository, enqueue: processor.enqueue.bind(processor) };
 
   return {

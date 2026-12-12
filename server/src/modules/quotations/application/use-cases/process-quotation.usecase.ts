@@ -6,6 +6,10 @@ import type {
 } from "../../domain/repositories/quotation.repository.interface";
 import { checkQuotationConsistency } from "../../domain/rules/check-quotation-consistency";
 import { verifyExtractedQuotation } from "../../domain/rules/verify-extracted-quotation";
+import type {
+  LogProcessingFailure,
+  ProcessingStage,
+} from "../../domain/services/processing-logger.service";
 import type QuotationExtractionService from "../services/quotation-extraction.service";
 import type WorkbookIntakeService from "../services/workbook-intake.service";
 
@@ -17,40 +21,47 @@ const extractionErrors: Record<LlmFailureReason, string> = {
   invalid_output: "The extraction service returned an invalid quotation.",
 };
 
-function failureReason(error: unknown) {
+function expectedFailureReason(error: unknown) {
   if (error instanceof UnreadableFileException) return error.message;
   if (error instanceof LlmException) return extractionErrors[error.reason];
-  console.error(
-    "Unexpected quotation processing failure",
-    error instanceof Error ? error.name : "unknown",
-  );
-  return "The quotation could not be processed. Please try again.";
 }
 
 export default class ProcessQuotationUseCase {
   constructor(
     private readonly dependencies: {
       repository: QuotationRepository;
+      logFailure: LogProcessingFailure;
       intake: WorkbookIntakeService;
       extraction: QuotationExtractionService;
     },
   ) {}
 
   async execute(key: QuotationKey) {
-    const { repository, intake, extraction } = this.dependencies;
+    const { repository, intake, extraction, logFailure } = this.dependencies;
+    let stage: ProcessingStage = "load";
     try {
       const content = await repository.loadPending(key);
       if (!content) return;
+      stage = "read";
       const { workbook, issues } = intake.load({ content });
+      stage = "extract";
       const quotation = await extraction.extract({ workbook });
+      stage = "verify";
       const verified = verifyExtractedQuotation({ workbook, quotation });
+      stage = "check_consistency";
       const result = checkQuotationConsistency({ quotation: verified });
+      stage = "save";
       await repository.complete({
         ...key,
         result: { ...result, issues: [...issues, ...result.issues] },
       });
     } catch (error) {
-      await repository.fail({ ...key, reason: failureReason(error) });
+      const reason = expectedFailureReason(error);
+      if (reason === undefined) logFailure({ quotationId: key.id, stage, error });
+      await repository.fail({
+        ...key,
+        reason: reason ?? "The quotation could not be processed. Please try again.",
+      });
     }
   }
 }

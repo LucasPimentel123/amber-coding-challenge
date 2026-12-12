@@ -1,10 +1,10 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createApp } from "../../../../../../src/app";
 import { WORKBOOK_LIMITS } from "../../../../../../src/modules/quotations/domain/rules/workbook-limits";
 import { LlmException } from "../../../../../../src/shared/exceptions/llm.exception";
 import { buildXlsx, number, text } from "../../../../../unit/__factories__/xlsx.factories";
 import { createBrand } from "../../../../__factories__/catalog.factories";
-import { createQuote } from "../../../../__factories__/quotations.factories";
+import { createQuote, createQuoteScenario } from "../../../../__factories__/quotations.factories";
 import FakeLlmService from "../../../../__fakes__/llm.fakes";
 
 const workbook = buildXlsx({
@@ -202,4 +202,39 @@ it("rejects invalid requests before persistence and records unreadable XLSX fail
     { status: "failed", extractionError: expect.any(String) },
   ]);
   expect(llm.requests).toHaveLength(0);
+});
+
+it("logs the failing database constraint without query parameters or quotation contents", async () => {
+  const pending = Promise.withResolvers<typeof answer>();
+  const { brand, upload, drained, request, path } = await setup([pending.promise]);
+  const {
+    data: { id },
+  } = await upload();
+  await createQuoteScenario({ brandId: brand.id, quoteId: id, position: 1 });
+
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    pending.resolve(answer);
+    await drained();
+    expect(log.mock.calls).toEqual([
+      [
+        {
+          event: "quotation_processing_failure",
+          quotationId: id,
+          stage: "save",
+          errorType: "PostgresError",
+          sqlState: "23505",
+          constraint: "quote_scenarios_brand_id_quote_id_position_key",
+        },
+      ],
+    ]);
+    const { data } = await request(path + "/" + id);
+    expect(data).toMatchObject({
+      status: "failed",
+      supplierName: null,
+      extractionError: "The quotation could not be processed. Please try again.",
+    });
+  } finally {
+    log.mockRestore();
+  }
 });

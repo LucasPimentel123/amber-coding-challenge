@@ -3,6 +3,7 @@ import { UnreadableFileException } from "../../../../shared/exceptions/unreadabl
 import { formatMegabytes, WORKBOOK_LIMITS } from "../../domain/rules/workbook-limits";
 import type { WorkbookReader } from "../../domain/services/workbook-reader.service";
 import type { Workbook } from "../../domain/types/workbook";
+import { corruptedFileError } from "./corrupted-file";
 import { toWorkbook } from "./sheetjs-workbook.mapper";
 import { detectContainer, isEncryptedPackage, readZipIndex, type ZipIndex } from "./xlsx-container";
 
@@ -49,7 +50,7 @@ function zipIndexOf(content: Uint8Array): ZipIndex {
   try {
     return readZipIndex(content);
   } catch (cause) {
-    throw corruptedFileError(cause);
+    throw corruptedFileError({ cause });
   }
 }
 
@@ -79,7 +80,7 @@ function compoundFileError(content: Uint8Array): UnreadableFileException {
   try {
     encrypted = isEncryptedPackage(content);
   } catch (cause) {
-    return corruptedFileError(cause);
+    return corruptedFileError({ cause });
   }
   if (encrypted) {
     return new UnreadableFileException({
@@ -104,14 +105,6 @@ function parseSpreadsheet(content: Uint8Array): XLSX.WorkBook {
       sheetStubs: true,
     });
   } catch (cause) {
-    throw corruptedFileError(cause);
+    throw corruptedFileError({ cause });
   }
-}
-
-function corruptedFileError(cause: unknown): UnreadableFileException {
-  return new UnreadableFileException({
-    reason: "corrupted",
-    message: "The file is damaged and can't be opened as a spreadsheet.",
-    cause,
-  });
 }

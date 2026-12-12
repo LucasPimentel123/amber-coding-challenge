@@ -30,6 +30,7 @@ export interface XlsxWorkbook {
   sheets: XlsxSheet[];
   date1904?: boolean;
   extraParts?: Record<string, Uint8Array>;
+  omitParts?: string[];
 }
 
 export const text = (ref: string, value: string | string[]): XlsxCell => ({
@@ -68,6 +69,7 @@ export function buildXlsx(workbook: XlsxWorkbook): Uint8Array {
   workbook.sheets.forEach((sheet, index) => {
     files[`xl/worksheets/sheet${index + 1}.xml`] = worksheetXml({ sheet, sharedStrings, formats });
   });
+  for (const part of workbook.omitParts ?? []) delete files[part];
   return zipSync({
     ...Object.fromEntries(Object.entries(files).map(([path, xml]) => [path, strToU8(xml)])),
     ...workbook.extraParts,

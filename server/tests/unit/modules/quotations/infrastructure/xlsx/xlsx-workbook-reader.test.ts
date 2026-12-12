@@ -153,6 +153,14 @@ describe("XlsxWorkbookReader", () => {
       });
     });
 
+    it.each([-1, 1e9])("keeps %d as a number when no date can show it", (serial) => {
+      expect(readCell(number("A1", serial, "yyyy-mm-dd"))).toMatchObject({
+        kind: "number",
+        value: serial,
+        numberFormat: "yyyy-mm-dd",
+      });
+    });
+
     it("keeps the time of a date with time at midnight", () => {
       expect(readCell(number("A1", 46023, "yyyy-mm-dd hh:mm")).value).toBe("2026-01-01T00:00:00");
     });
@@ -349,6 +357,20 @@ describe("XlsxWorkbookReader", () => {
       const content = buildZip({ "xl/workbook.xml": strToU8("not a workbook") });
 
       expect(unreadableFileThrownBy(() => reader.read({ content })).reason).toBe("corrupted");
+    });
+
+    it("rejects a worksheet listed in the workbook without its content as corrupted", () => {
+      const content = buildXlsx({
+        sheets: [{ name: "Quote", cells: [text("A1", "SKU")] }],
+        omitParts: ["xl/worksheets/sheet1.xml"],
+      });
+
+      const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+      expect(error.reason).toBe("corrupted");
+      expect(error.message).toBe(
+        'The file is damaged and can\'t be opened as a spreadsheet: worksheet "Quote" has no content.',
+      );
     });
 
     it("rejects a file over the size limit before opening it", () => {

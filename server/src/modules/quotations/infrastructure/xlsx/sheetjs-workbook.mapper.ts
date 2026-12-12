@@ -8,6 +8,7 @@ import type {
   Workbook,
   Worksheet,
 } from "../../domain/types/workbook";
+import { corruptedFileError } from "./corrupted-file";
 import { classifyDateFormat, type DateFormatKind } from "./date-format";
 
 const GENERAL_FORMAT = "General";
@@ -68,7 +69,7 @@ function toWorksheet({
 
 function sheetNamed({ book, name }: { book: XLSX.WorkBook; name: string }): XLSX.WorkSheet {
   const sheet = book.Sheets[name];
-  if (!sheet) throw new Error(`Worksheet "${name}" is listed in the workbook but has no data`);
+  if (!sheet) throw corruptedFileError({ detail: `worksheet "${name}" has no content` });
   return sheet;
 }
 
@@ -160,7 +161,8 @@ function toCellValue({
     case "e":
       return { kind: "error", value: object.w ?? String(object.v) };
     case "d":
-      if (!(object.v instanceof Date)) throw new Error(`Expected a date in ${where}`);
+      if (!(object.v instanceof Date))
+        throw unexpectedValue({ expected: "date", value: object.v, where });
       return { kind: "date", value: dateToIso(object.v) };
     case "z":
       return formula ? { kind: "missing", value: null } : null;
@@ -196,7 +198,9 @@ function unexpectedValue({
   value,
   where,
 }: CellObjectValue & { expected: string }): Error {
-  return new Error(`Expected a ${expected} in ${where}, got ${typeof value}`);
+  return corruptedFileError({
+    detail: `cell ${where} doesn't hold the ${expected} its type declares (${typeof value})`,
+  });
 }
 
 function isDateFormat(format: string): boolean {
@@ -214,8 +218,10 @@ function dateCellValue({
 }): CellValue {
   const kind = classifyDateFormat(format);
   if (kind === "duration") return { kind: "number", value: serial };
-  const code = ExcelDateCode.parse(XLSX.SSF.parse_date_code(serial, { date1904 }));
-  return { kind: "date", value: isoOf({ code, kind }) };
+  const code = ExcelDateCode.safeParse(XLSX.SSF.parse_date_code(serial, { date1904 }));
+  return code.success
+    ? { kind: "date", value: isoOf({ code: code.data, kind }) }
+    : { kind: "number", value: serial };
 }
 
 function isoOf({

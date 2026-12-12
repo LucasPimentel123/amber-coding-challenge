@@ -1,6 +1,7 @@
 export type ErrorCode =
   | "invalid_request"
   | "conflict"
+  | "business_rule"
   | "payload_too_large"
   | "not_found"
   | "not_implemented"

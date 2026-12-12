@@ -10,7 +10,9 @@ import {
   jsonb,
   numeric,
   pgTable,
+  type PgTableExtraConfigValue,
   text,
+  timestamp,
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -51,10 +53,23 @@ export const quotes = pgTable(
     extractionError: text(),
     ...quoteFields,
     ...extractionMetadata<keyof typeof quoteFields>(),
+    reviewedSupplierName: text(),
+    confirmedScenarioId: uuid(),
+    confirmedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
-  (t) => [
+  (t): PgTableExtraConfigValue[] => [
     brandForeignKey({ name: "quotes_brand_fk", brandId: t.brandId }),
+    foreignKey({
+      name: "quotes_confirmed_scenario_fk",
+      columns: [t.brandId, t.confirmedScenarioId],
+      foreignColumns: [quoteScenarios.brandId, quoteScenarios.id],
+    }).onDelete("restrict"),
+    check(
+      "quotes_confirmation_check",
+      sql`(${t.confirmedScenarioId} IS NULL) = (${t.confirmedAt} IS NULL)
+          AND (${t.confirmedAt} IS NULL OR ${t.status} = 'extracted')`,
+    ),
     unique("quotes_brand_id_id_key").on(t.brandId, t.id),
     unique("quotes_brand_id_file_hash_key").on(t.brandId, t.fileHash),
     check("quotes_status_check", inArray(t.status, QUOTATION_STATUSES).inlineParams()),
@@ -85,6 +100,9 @@ export const quoteScenarios = pgTable(
     position: integer().notNull(),
     ...scenarioFields,
     ...extractionMetadata<keyof typeof scenarioFields>(),
+    reviewedCurrency: text(),
+    reviewedPaymentTerms: text(),
+    reviewedLeadTime: text(),
     ...timestamps,
   },
   (t) => [
@@ -120,6 +138,8 @@ export const quoteLines = pgTable(
     position: integer().notNull(),
     ...lineFields,
     ...extractionMetadata<keyof typeof lineFields>(),
+    reviewedQuantity: numeric(),
+    reviewedUnitPrice: numeric(),
     ...timestamps,
   },
   (t) => [

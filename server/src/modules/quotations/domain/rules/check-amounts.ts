@@ -1,20 +1,12 @@
 import BigNumber from "bignumber.js";
 import type { QuotationIssue } from "../types/quotation-issue";
+import { currencyFractionDigits } from "./currency-digits";
 import type { VerifiedLine, VerifiedScenario } from "../types/verified-quotation";
 
-const DEFAULT_FRACTION_DIGITS = 2;
 const PERCENT_SCALE = 2;
 
-function fractionDigits({ currency }: VerifiedScenario): number {
-  if (!currency) return DEFAULT_FRACTION_DIGITS;
-  return (
-    new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-      .maximumFractionDigits ?? DEFAULT_FRACTION_DIGITS
-  );
-}
-
 export function checkAmounts({ scenario }: { scenario: VerifiedScenario }) {
-  const digits = fractionDigits(scenario);
+  const digits = currencyFractionDigits(scenario);
   const lines: VerifiedLine[] = [];
   let unroundedSum = new BigNumber(0);
   let roundedLineSum = new BigNumber(0);

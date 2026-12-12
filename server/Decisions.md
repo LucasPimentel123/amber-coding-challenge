@@ -213,3 +213,63 @@ rules (a fractional quantity, quantity times price different from the total), no
 Revisit if quotations reach hundreds of lines, or if the extraction time becomes a problem for the
 upload. The layout map can then take over the table of lines, where it is strongest, while the
 workbook reading and the verification stay as they are.
+
+## 005: Uploaded files are processed inside the API (no external storage, isolated worker, sandbox or antivirus)
+
+**Status:** V2 (issue #19)
+
+### Context
+
+An uploaded quotation is a file from outside the company, read by a parser (SheetJS) that turns it into
+a cell grid (004). In production, this kind of processing usually takes four measures:
+
+- **External storage.** The browser uploads the file straight to object storage (S3, GCS, Supabase
+  Storage) through a signed URL, so the API never holds the bytes.
+- **Isolated worker.** The parser runs in a separate container or job (a Cloud Run Job, a Lambda), with
+  its own memory and time limits, so a heavy file can't take the API down.
+- **Sandbox.** That worker has no network and no credentials, so a flaw in the parser can't reach the
+  database or other brands' data.
+- **Antivirus.** The file is scanned (ClamAV, GuardDuty Malware Protection) before it is processed.
+
+Amber's own stack has the pieces for this: Supabase Storage behind a thin abstraction, Cloud Run Jobs
+for imports and Inngest for durable workflows. This app is a coding challenge: one instance, run
+locally with Docker, with no users and no production data. The four measures would add services and
+moving parts that nothing here needs.
+
+### Decision
+
+None of the four. The file goes through the API, is stored in Postgres with the quotation
+(`quotes.original_file`) and is read in the API process. What protects the process is a set of limits
+checked before SheetJS opens the file, from the index of the ZIP and without inflating it:
+
+| Limit | Value | Why |
+| --- | --- | --- |
+| File size | 10 MB | A supplier quotation is a few KB to 1 or 2 MB. |
+| All parts, uncompressed | 50 MB | Stops a file that expands far beyond its size (a ZIP bomb). |
+| Parts SheetJS parses (all but images and `.bin`), uncompressed | 5 MB | Bounds the cells parsed: 10,000 cells take about 1.2 MB in the densest sample file. |
+| Cells with data, after reading | 10,000 | Bounds what the LLM receives. |
+
+Measured on the reader: 10,000 cells take about 50 ms and 40 MB. The most expensive file that passes
+the limits before parsing (about 170,000 cells) takes about 0.3 s and 210 MB, and is then rejected by
+the cell limit. Without the 5 MB limit, a 5 MB file with 1.5 million cells took 3.6 s and 1.1 GB.
+
+The reader stays behind the `WorkbookReader` interface, and `WorkbookIntakeService` is the single
+entry point that reads and checks a file. Whether the LLM extraction runs within the upload request or
+in the background is a separate decision (#24).
+
+### Cost
+
+- The parsing is synchronous: while a file is read, the API answers no other request, for up to about
+  0.3 s.
+- A flaw in SheetJS would run in the API process, which has the database credentials. SheetJS is pinned
+  to 0.20.3 from its CDN, since the npm package stopped at 0.18.5, which has known vulnerabilities.
+- The sizes are the ones the ZIP declares for each part. A file crafted to understate them gets past
+  the limits before parsing and only meets the cell limit after.
+- The file is kept in Postgres, which grows with every upload.
+
+### When to revisit
+
+Before this runs for real customers or with real supplier files. The move follows the seams already in
+place: the file goes to storage behind an abstraction, `WorkbookIntakeService` becomes a step of a
+durable workflow (Inngest at Amber) run in an isolated job, and a scan runs before it. The domain
+(the cell grid, the extraction rules and the verification) doesn't change.

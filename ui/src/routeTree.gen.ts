@@ -14,7 +14,8 @@ import { Route as BrandSlugRouteRouteImport } from './routes/$brandSlug/route'
 import { Route as BrandSlugNegotiationsRouteImport } from './routes/$brandSlug/negotiations'
 import { Route as BrandSlugOrdersRouteImport } from './routes/$brandSlug/orders'
 import { Route as BrandSlugProductsRouteImport } from './routes/$brandSlug/products'
-import { Route as BrandSlugQuotesRouteImport } from './routes/$brandSlug/quotes'
+import { Route as BrandSlugQuotesIndexRouteImport } from './routes/$brandSlug/quotes/index'
+import { Route as BrandSlugQuotesQuotationIdRouteImport } from './routes/$brandSlug/quotes/$quotationId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,11 +42,17 @@ const BrandSlugProductsRoute = BrandSlugProductsRouteImport.update({
   path: '/products',
   getParentRoute: () => BrandSlugRouteRoute,
 } as any)
-const BrandSlugQuotesRoute = BrandSlugQuotesRouteImport.update({
-  id: '/quotes',
-  path: '/quotes',
+const BrandSlugQuotesIndexRoute = BrandSlugQuotesIndexRouteImport.update({
+  id: '/quotes/',
+  path: '/quotes/',
   getParentRoute: () => BrandSlugRouteRoute,
 } as any)
+const BrandSlugQuotesQuotationIdRoute =
+  BrandSlugQuotesQuotationIdRouteImport.update({
+    id: '/quotes/$quotationId',
+    path: '/quotes/$quotationId',
+    getParentRoute: () => BrandSlugRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -53,7 +60,8 @@ export interface FileRoutesByFullPath {
   '/$brandSlug/negotiations': typeof BrandSlugNegotiationsRoute
   '/$brandSlug/orders': typeof BrandSlugOrdersRoute
   '/$brandSlug/products': typeof BrandSlugProductsRoute
-  '/$brandSlug/quotes': typeof BrandSlugQuotesRoute
+  '/$brandSlug/quotes/$quotationId': typeof BrandSlugQuotesQuotationIdRoute
+  '/$brandSlug/quotes/': typeof BrandSlugQuotesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -61,7 +69,8 @@ export interface FileRoutesByTo {
   '/$brandSlug/negotiations': typeof BrandSlugNegotiationsRoute
   '/$brandSlug/orders': typeof BrandSlugOrdersRoute
   '/$brandSlug/products': typeof BrandSlugProductsRoute
-  '/$brandSlug/quotes': typeof BrandSlugQuotesRoute
+  '/$brandSlug/quotes/$quotationId': typeof BrandSlugQuotesQuotationIdRoute
+  '/$brandSlug/quotes': typeof BrandSlugQuotesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -70,7 +79,8 @@ export interface FileRoutesById {
   '/$brandSlug/negotiations': typeof BrandSlugNegotiationsRoute
   '/$brandSlug/orders': typeof BrandSlugOrdersRoute
   '/$brandSlug/products': typeof BrandSlugProductsRoute
-  '/$brandSlug/quotes': typeof BrandSlugQuotesRoute
+  '/$brandSlug/quotes/$quotationId': typeof BrandSlugQuotesQuotationIdRoute
+  '/$brandSlug/quotes/': typeof BrandSlugQuotesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -80,7 +90,8 @@ export interface FileRouteTypes {
     | '/$brandSlug/negotiations'
     | '/$brandSlug/orders'
     | '/$brandSlug/products'
-    | '/$brandSlug/quotes'
+    | '/$brandSlug/quotes/$quotationId'
+    | '/$brandSlug/quotes/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -88,6 +99,7 @@ export interface FileRouteTypes {
     | '/$brandSlug/negotiations'
     | '/$brandSlug/orders'
     | '/$brandSlug/products'
+    | '/$brandSlug/quotes/$quotationId'
     | '/$brandSlug/quotes'
   id:
     | '__root__'
@@ -96,7 +108,8 @@ export interface FileRouteTypes {
     | '/$brandSlug/negotiations'
     | '/$brandSlug/orders'
     | '/$brandSlug/products'
-    | '/$brandSlug/quotes'
+    | '/$brandSlug/quotes/$quotationId'
+    | '/$brandSlug/quotes/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -141,11 +154,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BrandSlugProductsRouteImport
       parentRoute: typeof BrandSlugRouteRoute
     }
-    '/$brandSlug/quotes': {
-      id: '/$brandSlug/quotes'
+    '/$brandSlug/quotes/': {
+      id: '/$brandSlug/quotes/'
       path: '/quotes'
-      fullPath: '/$brandSlug/quotes'
-      preLoaderRoute: typeof BrandSlugQuotesRouteImport
+      fullPath: '/$brandSlug/quotes/'
+      preLoaderRoute: typeof BrandSlugQuotesIndexRouteImport
+      parentRoute: typeof BrandSlugRouteRoute
+    }
+    '/$brandSlug/quotes/$quotationId': {
+      id: '/$brandSlug/quotes/$quotationId'
+      path: '/quotes/$quotationId'
+      fullPath: '/$brandSlug/quotes/$quotationId'
+      preLoaderRoute: typeof BrandSlugQuotesQuotationIdRouteImport
       parentRoute: typeof BrandSlugRouteRoute
     }
   }
@@ -155,14 +175,16 @@ interface BrandSlugRouteRouteChildren {
   BrandSlugNegotiationsRoute: typeof BrandSlugNegotiationsRoute
   BrandSlugOrdersRoute: typeof BrandSlugOrdersRoute
   BrandSlugProductsRoute: typeof BrandSlugProductsRoute
-  BrandSlugQuotesRoute: typeof BrandSlugQuotesRoute
+  BrandSlugQuotesQuotationIdRoute: typeof BrandSlugQuotesQuotationIdRoute
+  BrandSlugQuotesIndexRoute: typeof BrandSlugQuotesIndexRoute
 }
 
 const BrandSlugRouteRouteChildren: BrandSlugRouteRouteChildren = {
   BrandSlugNegotiationsRoute: BrandSlugNegotiationsRoute,
   BrandSlugOrdersRoute: BrandSlugOrdersRoute,
   BrandSlugProductsRoute: BrandSlugProductsRoute,
-  BrandSlugQuotesRoute: BrandSlugQuotesRoute,
+  BrandSlugQuotesQuotationIdRoute: BrandSlugQuotesQuotationIdRoute,
+  BrandSlugQuotesIndexRoute: BrandSlugQuotesIndexRoute,
 }
 
 const BrandSlugRouteRouteWithChildren = BrandSlugRouteRoute._addFileChildren(

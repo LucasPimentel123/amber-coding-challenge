@@ -6,6 +6,8 @@ import { rememberBrand } from "@/features/brands/last-brand";
 
 import { aProduct, aProductsPage } from "../../support/catalog.fixtures";
 import { brandsHandler, productsHandler } from "../../support/catalog.handlers";
+import { aQuotesPage } from "../../support/quotes.fixtures";
+import { quotesHandler } from "../../support/quotes.handlers";
 import { renderApp } from "../../support/render-app";
 import { server } from "../../support/server";
 
@@ -66,7 +68,10 @@ describe("Active brand", () => {
   });
 
   it("stays on the same section when switching brands", async () => {
-    server.use(...catalogHandlers());
+    server.use(
+      ...catalogHandlers(),
+      quotesHandler(() => aQuotesPage({ quotes: [] })),
+    );
     const { router, user } = renderApp("/valden/quotes");
 
     await user.click(await screen.findByRole("button", { name: "Switch brand" }));

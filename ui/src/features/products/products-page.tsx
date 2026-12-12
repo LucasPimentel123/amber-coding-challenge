@@ -1,13 +1,13 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 
+import { TablePagination } from "@/components/data-table/table-pagination";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { getNavSection } from "@/config/navigation";
 import { useActiveBrand } from "@/features/brands/use-active-brand";
-import { ProductsPagination } from "@/features/products/products-pagination";
 import { ProductsTable, ProductsTableSkeleton } from "@/features/products/products-table";
 import {
   type ProductsPage as ProductsPageData,
@@ -92,8 +92,9 @@ function ProductsResults({ products, onPageChange }: ProductsResultsProps) {
   return (
     <>
       <ProductsTable products={data} isUpdating={products.isPlaceholderData} />
-      <ProductsPagination
+      <TablePagination
         pagination={pagination}
+        itemLabel="variants"
         disabled={products.isPlaceholderData}
         onPageChange={onPageChange}
       />

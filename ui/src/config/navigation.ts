@@ -33,12 +33,6 @@ export const navSections: readonly NavSection[] = [
     label: "Quotes",
     to: "/$brandSlug/quotes",
     icon: QuoteSheet,
-    comingSoon: {
-      description: "Supplier quotes uploaded by your team",
-      heading: "Quotes aren’t available yet",
-      body: "Upload a supplier’s XLSX quote, review the extracted line items and match them to your catalog before negotiating.",
-      milestone: "Planned for V2 · Quotation Import & Matching",
-    },
   },
   {
     id: "negotiations",

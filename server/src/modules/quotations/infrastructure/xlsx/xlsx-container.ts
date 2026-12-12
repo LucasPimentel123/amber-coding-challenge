@@ -6,12 +6,16 @@ export type FileContainer = "zip" | "compound" | "unknown";
 export interface ZipIndex {
   entryNames: Set<string>;
   uncompressedBytes: number;
+  xmlBytes: number;
 }
 
 const ZIP_SIGNATURE = [0x50, 0x4b, 0x03, 0x04];
 const COMPOUND_FILE_SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 // Office stores a password-protected OOXML file as a compound file with these two streams.
 const ENCRYPTED_PACKAGE_STREAMS = ["EncryptionInfo", "EncryptedPackage"];
+// SheetJS finds the worksheets through the relationship parts, whatever their extension, so every
+// part except the binary ones counts as XML it may parse.
+const BINARY_PART = /\.(png|jpe?g|gif|bmp|tiff?|emf|wmf|bin)$/i;
 
 export function detectContainer(content: Uint8Array): FileContainer {
   if (startsWith({ content, signature: ZIP_SIGNATURE })) return "zip";
@@ -28,14 +32,16 @@ export function isEncryptedPackage(content: Uint8Array): boolean {
 export function readZipIndex(content: Uint8Array): ZipIndex {
   const entryNames = new Set<string>();
   let uncompressedBytes = 0;
+  let xmlBytes = 0;
   unzipSync(content, {
     filter: (entry) => {
       entryNames.add(entry.name);
       uncompressedBytes += entry.originalSize;
+      if (!BINARY_PART.test(entry.name)) xmlBytes += entry.originalSize;
       return false;
     },
   });
-  return { entryNames, uncompressedBytes };
+  return { entryNames, uncompressedBytes, xmlBytes };
 }
 
 function startsWith({ content, signature }: { content: Uint8Array; signature: number[] }): boolean {

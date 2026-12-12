@@ -3,6 +3,7 @@ const BYTES_PER_MEGABYTE = 1024 * 1024;
 export const WORKBOOK_LIMITS = {
   maxFileBytes: 10 * BYTES_PER_MEGABYTE,
   maxUncompressedBytes: 50 * BYTES_PER_MEGABYTE,
+  maxXmlBytes: 5 * BYTES_PER_MEGABYTE,
   maxCells: 10_000,
 } as const;
 

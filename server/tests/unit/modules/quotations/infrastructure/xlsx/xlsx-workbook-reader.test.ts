@@ -335,13 +335,44 @@ describe("XlsxWorkbookReader", () => {
     it("rejects a file that expands past the limit once opened", () => {
       const content = buildZip({
         "xl/workbook.xml": strToU8("<workbook/>"),
-        "xl/worksheets/sheet1.xml": new Uint8Array(WORKBOOK_LIMITS.maxUncompressedBytes + 1),
+        "xl/media/image1.png": new Uint8Array(WORKBOOK_LIMITS.maxUncompressedBytes + 1),
       });
 
       const error = unreadableFileThrownBy(() => reader.read({ content }));
 
       expect(error.reason).toBe("too_large");
       expect(error.message).toBe("The spreadsheet takes 50.1 MB once opened; the limit is 50 MB.");
+    });
+
+    it.each(["xl/worksheets/sheet1.xml", "xl/sharedStrings.xml", "xl/data/sheet.dat"])(
+      "rejects a file whose XML parts take more than the limit once opened (%s)",
+      (part) => {
+        const content = buildZip({
+          "xl/workbook.xml": strToU8("<workbook/>"),
+          [part]: new Uint8Array(WORKBOOK_LIMITS.maxXmlBytes + 1),
+        });
+
+        const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+        expect(error.reason).toBe("too_large");
+        expect(error.message).toBe(
+          "The spreadsheet's sheets and text take 5.1 MB once opened; the limit is 5 MB.",
+        );
+      },
+    );
+
+    it("doesn't count images and binary parts against the XML limit", () => {
+      const content = buildXlsx({
+        sheets: [{ name: "Quote", cells: [text("A1", "SKU")] }],
+        extraParts: {
+          "xl/media/logo.png": new Uint8Array(WORKBOOK_LIMITS.maxXmlBytes + 1),
+          "xl/printerSettings/printerSettings1.bin": new Uint8Array(
+            WORKBOOK_LIMITS.maxXmlBytes + 1,
+          ),
+        },
+      });
+
+      expect(reader.read({ content }).worksheets[0]?.cells).toHaveLength(1);
     });
   });
 });

@@ -29,6 +29,7 @@ export interface XlsxSheet {
 export interface XlsxWorkbook {
   sheets: XlsxSheet[];
   date1904?: boolean;
+  extraParts?: Record<string, Uint8Array>;
 }
 
 export const text = (ref: string, value: string | string[]): XlsxCell => ({
@@ -67,9 +68,10 @@ export function buildXlsx(workbook: XlsxWorkbook): Uint8Array {
   workbook.sheets.forEach((sheet, index) => {
     files[`xl/worksheets/sheet${index + 1}.xml`] = worksheetXml({ sheet, sharedStrings, formats });
   });
-  return zipSync(
-    Object.fromEntries(Object.entries(files).map(([path, xml]) => [path, strToU8(xml)])),
-  );
+  return zipSync({
+    ...Object.fromEntries(Object.entries(files).map(([path, xml]) => [path, strToU8(xml)])),
+    ...workbook.extraParts,
+  });
 }
 
 export function buildZip(files: Record<string, Uint8Array>): Uint8Array {

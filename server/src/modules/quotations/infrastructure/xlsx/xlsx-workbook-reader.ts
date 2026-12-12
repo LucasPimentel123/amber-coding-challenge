@@ -53,7 +53,7 @@ function zipIndexOf(content: Uint8Array): ZipIndex {
   }
 }
 
-function assertIsWorkbookZip({ entryNames, uncompressedBytes }: ZipIndex): void {
+function assertIsWorkbookZip({ entryNames, uncompressedBytes, xmlBytes }: ZipIndex): void {
   if (!entryNames.has(WORKBOOK_PART)) {
     throw new UnreadableFileException({
       reason: "not_xlsx",
@@ -64,6 +64,12 @@ function assertIsWorkbookZip({ entryNames, uncompressedBytes }: ZipIndex): void 
     throw new UnreadableFileException({
       reason: "too_large",
       message: `The spreadsheet takes ${formatMegabytes(uncompressedBytes)} once opened; the limit is ${formatMegabytes(WORKBOOK_LIMITS.maxUncompressedBytes)}.`,
+    });
+  }
+  if (xmlBytes > WORKBOOK_LIMITS.maxXmlBytes) {
+    throw new UnreadableFileException({
+      reason: "too_large",
+      message: `The spreadsheet's sheets and text take ${formatMegabytes(xmlBytes)} once opened; the limit is ${formatMegabytes(WORKBOOK_LIMITS.maxXmlBytes)}.`,
     });
   }
 }

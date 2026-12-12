@@ -23,9 +23,12 @@ For each value cite the exact worksheet name and A1 address of the cell containi
 range cite the cell holding the value. A value may be part of a sentence or header. For example,
 a quantity in a price column header uses that header cell for every item in the column.
 
-Use YYYY-MM-DD for dates, a three-letter ISO currency code when unambiguous, and whole days for
-lead time. Keep the original payment terms. Use decimal strings without grouping or units, with a
-period for fractions. Preserve fractional quantities. Express discounts in percentage points (5% as "5").`;
+Keep payment terms and lead time as written, including ranges, units and conditions. If the lead
+time unit is in a header, include it with the value and cite both cells. Do not convert units.
+
+Use YYYY-MM-DD for dates and a three-letter ISO currency code when unambiguous. Use decimal strings
+without grouping or units for quantities, prices, discounts and totals. Use a period for fractions.
+Preserve fractional quantities. Express discounts in percentage points (5% as "5").`;
 
 export default class QuotationExtractionService {
   private readonly llm: LlmService;

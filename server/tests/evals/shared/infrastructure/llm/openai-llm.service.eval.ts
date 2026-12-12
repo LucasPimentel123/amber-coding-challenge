@@ -5,7 +5,7 @@ import { createLlmService, LLM_PROVIDERS } from "../../../../../src/shared/infra
 const quotationHeaderSchema = z.object({
   supplier: z.string(),
   currency: z.string().length(3),
-  leadTimeDays: z.number().int().nullable(),
+  leadTime: z.string().nullable(),
 });
 
 describe("OpenAI LLM service", () => {
@@ -26,7 +26,7 @@ describe("OpenAI LLM service", () => {
     expect(header).toEqual({
       supplier: expect.stringContaining("Prestige Manufacturing"),
       currency: "USD",
-      leadTimeDays: null,
+      leadTime: null,
     });
   });
 });

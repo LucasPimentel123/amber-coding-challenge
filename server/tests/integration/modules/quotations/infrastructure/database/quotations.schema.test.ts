@@ -73,12 +73,12 @@ describe("extracted quotations", () => {
     const terms = {
       currency: "USD",
       paymentTerms: "30/70",
-      leadTimeDays: 30,
+      leadTime: "4-6 weeks after deposit",
       quotedTotal: "1234567890123456.7890",
       sourceCells: {
         currency: [{ sheet: "Offer", cell: "B5" }],
         paymentTerms: [{ sheet: "Offer", cell: "B6" }],
-        leadTimeDays: [{ sheet: "Offer", cell: "B7" }],
+        leadTime: [{ sheet: "Offer", cell: "B7" }],
         quotedTotal: [{ sheet: "Offer", cell: "F32" }],
       },
     };
@@ -98,7 +98,7 @@ describe("extracted quotations", () => {
 
     expect(quote).toMatchObject(document);
     expect(first).toMatchObject(terms);
-    expect(second).toMatchObject({ paymentTerms: "40/60", quotedTotal: null });
+    expect(second).toMatchObject({ paymentTerms: "40/60", leadTime: null, quotedTotal: null });
     expect(line).toMatchObject(firstOffer);
     expect(alternative).toMatchObject({ ...item, unitPrice: "9", discountPercent: null });
   });

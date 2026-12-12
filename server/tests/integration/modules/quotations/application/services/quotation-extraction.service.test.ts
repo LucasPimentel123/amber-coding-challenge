@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import * as z from "zod";
 import QuotationExtractionService from "../../../../../../src/modules/quotations/application/services/quotation-extraction.service";
 import WorkbookIntakeService from "../../../../../../src/modules/quotations/application/services/workbook-intake.service";
 import type { ExtractedQuotation } from "../../../../../../src/modules/quotations/domain/types/extracted-quotation";
@@ -12,7 +11,7 @@ const intake = new WorkbookIntakeService({ workbookReader: new XlsxWorkbookReade
 const { workbook } = intake.load({
   content: buildXlsx({
     sheets: [
-      { name: "Terms", cells: [text("A1", "工厂名称: Acme"), text("B1", "90 days")] },
+      { name: "Terms", cells: [text("A1", "工厂名称: Acme"), text("B1", "4-6 weeks after deposit")] },
       {
         name: "Prices",
         cells: [
@@ -41,7 +40,7 @@ const terms = {
   label: null,
   currency: null,
   paymentTerms: null,
-  leadTimeDays: { value: 90, cells: [{ sheet: "Terms", cell: "B1" }] },
+  leadTime: { value: "4-6 weeks after deposit", cells: [{ sheet: "Terms", cell: "B1" }] },
   quotedTotal: null,
 };
 
@@ -72,6 +71,7 @@ describe("QuotationExtractionService", () => {
     expect(llm.requests).toHaveLength(1);
     const [request] = llm.requests;
     expect(JSON.parse(request.input)).toEqual(workbook);
+    expect(request.input).not.toContain("obsolete quote");
     expect(request.instructions).not.toContain("Acme");
   });
 
@@ -85,7 +85,9 @@ describe("QuotationExtractionService", () => {
     const llm = new FakeLlmService({ answers: [answer] });
     const service = new QuotationExtractionService({ llm });
 
-    await expect(service.extract({ workbook })).rejects.toThrow(z.ZodError);
+    const result = service.extract({ workbook });
+    await expect(result).rejects.toBeInstanceOf(LlmException);
+    await expect(result).rejects.toMatchObject({ reason: "invalid_output" });
   });
 
   it("propagates an incomplete response instead of returning a partial quotation", async () => {

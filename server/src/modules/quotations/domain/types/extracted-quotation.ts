@@ -21,7 +21,7 @@ const scenarioSchema = z.object({
   label: text,
   currency: extractedField({ value: z.string().regex(/^[A-Z]{3}$/) }),
   paymentTerms: text,
-  leadTimeDays: extractedField({ value: z.int() }),
+  leadTime: text,
   quotedTotal: decimal,
   lines: z.array(lineSchema).min(1),
 });

@@ -8,6 +8,14 @@ export type LlmFailureReason =
 export class LlmException extends Error {
   readonly reason: LlmFailureReason;
 
+  static invalidOutput({ schemaName, cause }: { schemaName: string; cause: unknown }) {
+    return new LlmException({
+      reason: "invalid_output",
+      message: `The LLM answer for "${schemaName}" does not match its schema`,
+      cause,
+    });
+  }
+
   constructor({
     reason,
     message,

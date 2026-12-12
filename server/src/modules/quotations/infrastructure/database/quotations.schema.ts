@@ -70,7 +70,7 @@ const scenarioFields = {
   label: text(),
   currency: text(),
   paymentTerms: text(),
-  leadTimeDays: integer(),
+  leadTime: text(),
   quotedTotal: numeric(),
 };
 

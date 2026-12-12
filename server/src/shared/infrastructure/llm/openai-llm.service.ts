@@ -95,11 +95,7 @@ function toLlmException({
     });
   }
   if (error instanceof z.ZodError || error instanceof SyntaxError) {
-    return new LlmException({
-      reason: "invalid_output",
-      message: `The LLM answer for "${schemaName}" does not match its schema`,
-      cause: error,
-    });
+    return LlmException.invalidOutput({ schemaName, cause: error });
   }
   return undefined;
 }

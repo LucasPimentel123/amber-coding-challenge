@@ -60,6 +60,7 @@ export function aQuoteLine(overrides: Partial<QuoteLine> = {}): QuoteLine {
     quotedTotal: "49000",
     reviewedQuantity: null,
     reviewedUnitPrice: null,
+    reviewedDiscountPercent: null,
     sourceCells: { quotedSku: [{ sheet: "Sheet1", cell: "A2" }] },
     issues: [],
     matchedVariant: {

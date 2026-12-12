@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useState } from "react";
 
 import { Input } from "@/components/ui/input";
+import { useReportDraft } from "@/features/quotes/review/review-drafts";
 import { cn } from "@/lib/utils";
 
 interface EditableValueProps {
@@ -30,6 +31,7 @@ export function EditableValue({
 }: EditableValueProps) {
   const [draft, setDraft] = useState(value ?? "");
   const [problem, setProblem] = useState<string>();
+  useReportDraft(draft.trim() !== (value ?? ""));
 
   function commit() {
     const next = draft.trim();
@@ -37,10 +39,16 @@ export function EditableValue({
       setProblem(undefined);
       return;
     }
-    const error = next ? validate?.(next) : undefined;
+    if (!next) {
+      setDraft(value ?? "");
+      setProblem(undefined);
+      onSave(null);
+      return;
+    }
+    const error = validate?.(next);
     setProblem(error);
     if (!error) {
-      onSave(next || null);
+      onSave(next);
     }
   }
 

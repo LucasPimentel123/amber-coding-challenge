@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
 
 import { brandKeys, keepPreviousDataOfBrand } from "@/features/brands/brands.queries";
@@ -40,6 +40,7 @@ export const quoteKeys = {
     [...quoteKeys.lists(brandSlug), params] as const,
   detail: ({ brandSlug, quotationId }: QuoteInput) =>
     [...quoteKeys.all(brandSlug), "detail", quotationId] as const,
+  revisions: (input: QuoteInput) => [...quoteKeys.detail(input), "revise"] as const,
 };
 
 function isExtracting(page: QuotesPage | undefined) {
@@ -121,6 +122,7 @@ function useSaveQuote({ brandSlug, quotationId }: QuoteInput) {
 export function useReviseSupplier(input: QuoteInput) {
   const save = useSaveQuote(input);
   return useMutation({
+    mutationKey: quoteKeys.revisions(input),
     mutationFn: (supplierName: string | null) =>
       save(
         request(quoteEndpoint.$patch({ param: input, json: { supplierName } })).then(
@@ -133,6 +135,7 @@ export function useReviseSupplier(input: QuoteInput) {
 export function useReviseScenario(input: QuoteInput) {
   const save = useSaveQuote(input);
   return useMutation({
+    mutationKey: quoteKeys.revisions(input),
     mutationFn: ({ scenarioId, changes }: { scenarioId: string; changes: ScenarioChanges }) =>
       save(
         request(scenarioEndpoint.$patch({ param: { ...input, scenarioId }, json: changes })).then(
@@ -145,6 +148,7 @@ export function useReviseScenario(input: QuoteInput) {
 export function useReviseLine(input: QuoteInput) {
   const save = useSaveQuote(input);
   return useMutation({
+    mutationKey: quoteKeys.revisions(input),
     mutationFn: ({ lineId, changes }: { lineId: string; changes: LineChanges }) =>
       save(
         request(lineEndpoint.$patch({ param: { ...input, lineId }, json: changes })).then(
@@ -152,6 +156,10 @@ export function useReviseLine(input: QuoteInput) {
         ),
       ),
   });
+}
+
+export function useIsRevisingQuote(input: QuoteInput) {
+  return useIsMutating({ mutationKey: quoteKeys.revisions(input) }) > 0;
 }
 
 export function useConfirmQuote(input: QuoteInput) {

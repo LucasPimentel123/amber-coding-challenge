@@ -188,7 +188,7 @@ function DrawerBody({ quote }: { quote: UseQueryResult<QuoteDetail> }) {
     case "failed":
       return <ExtractionFailed quote={quote.data} />;
     case "extracted":
-      return <QuoteReview quote={quote.data} />;
+      return <QuoteReview key={quote.data.id} quote={quote.data} />;
     default: {
       const _exhaustive: never = quote.data.status;
       return _exhaustive;

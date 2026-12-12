@@ -19,7 +19,11 @@ import {
   useReviseLine,
 } from "@/features/quotes/quotes.queries";
 import { EditableValue } from "@/features/quotes/review/editable-value";
-import { checkQuantity, checkUnitPrice } from "@/features/quotes/review/review-values";
+import {
+  checkDiscount,
+  checkQuantity,
+  checkUnitPrice,
+} from "@/features/quotes/review/review-values";
 import { formatAmount, formatPercent, formatQuantity } from "@/features/quotes/review/format";
 import { ProductPickerDialog } from "@/features/quotes/review/product-picker-dialog";
 import {
@@ -83,7 +87,7 @@ export function ScenarioLines({
               <TableHead className="h-9 w-28 px-3 text-right text-xs text-muted-foreground">
                 Unit price
               </TableHead>
-              <TableHead className="h-9 w-16 px-3 text-right text-xs text-muted-foreground">
+              <TableHead className="h-9 w-24 px-3 text-right text-xs text-muted-foreground">
                 Disc.
               </TableHead>
               <TableHead className="h-9 w-28 px-3 text-right text-xs text-muted-foreground">
@@ -195,8 +199,20 @@ function LineRow({
           onSave={(value) => onSave({ unitPrice: value })}
         />
       </TableCell>
-      <TableCell className="px-3 py-2.5 text-right text-muted-foreground tabular-nums">
-        {line.discountPercent ? formatPercent(line.discountPercent) : "—"}
+      <TableCell className="px-3 py-2.5 text-right tabular-nums">
+        <LineAmount
+          label={`Discount for ${label}`}
+          fileValue={line.discountPercent}
+          reviewedValue={line.reviewedDiscountPercent}
+          format={formatPercent}
+          placeholder="0%"
+          inputMode="decimal"
+          editable={editable}
+          isSaving={isSaving}
+          invalid={blockers.some((blocker) => blocker.code === "invalid_discount")}
+          validate={checkDiscount}
+          onSave={(value) => onSave({ discountPercent: value })}
+        />
       </TableCell>
       <TableCell className="px-3 py-2.5 text-right font-medium tabular-nums">
         {total ? formatAmount(total) : <span className="text-muted-foreground">—</span>}

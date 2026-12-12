@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { ArrowRight, Check, LoaderCircle } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
@@ -10,11 +11,18 @@ import {
   type QuoteDetail,
   type QuoteScenario,
   type ScenarioReview,
+  quoteKeys,
   useConfirmQuote,
+  useIsRevisingQuote,
   useReviseSupplier,
 } from "@/features/quotes/quotes.queries";
 import { formatAmount, formatQuotedOn, formatUploaded } from "@/features/quotes/review/format";
 import { lineElementId, scenarioName } from "@/features/quotes/review/quote-issues";
+import {
+  ReviewDraftsContext,
+  useReportDraft,
+  useUnsavedDrafts,
+} from "@/features/quotes/review/review-drafts";
 import { ScenarioLines } from "@/features/quotes/review/scenario-lines";
 import { CURRENCY_FIELD_ID, ScenarioTerms } from "@/features/quotes/review/scenario-terms";
 import { describeError } from "@/lib/api/client";
@@ -32,6 +40,7 @@ export function QuoteReview({ quote }: { quote: QuoteDetail }) {
   const { scenario: scenarioPosition } = route.useSearch();
   const navigate = route.useNavigate();
   const [focusedLineId, setFocusedLineId] = useState<string>();
+  const { hasUnsavedDrafts, report } = useUnsavedDrafts();
   const editable = quote.confirmedScenarioId === null;
   const scenario =
     quote.scenarios.find((candidate) =>
@@ -60,7 +69,7 @@ export function QuoteReview({ quote }: { quote: QuoteDetail }) {
   }
 
   return (
-    <>
+    <ReviewDraftsContext value={report}>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-6 p-6">
           <QuoteSummary quote={quote} editable={editable} />
@@ -100,8 +109,10 @@ export function QuoteReview({ quote }: { quote: QuoteDetail }) {
           )}
         </div>
       </div>
-      {scenario && editable ? <ConfirmBar quote={quote} scenario={scenario} /> : null}
-    </>
+      {scenario && editable ? (
+        <ConfirmBar quote={quote} scenario={scenario} hasUnsavedDrafts={hasUnsavedDrafts} />
+      ) : null}
+    </ReviewDraftsContext>
   );
 }
 
@@ -123,6 +134,7 @@ function SupplierName({ quote, editable }: { quote: QuoteDetail; editable: boole
   const revise = useReviseSupplier({ brandSlug, quotationId: quote.id });
   const name = quote.reviewedSupplierName ?? quote.supplierName;
   const [draft, setDraft] = useState<string>();
+  useReportDraft(draft !== undefined);
 
   function save(event: FormEvent) {
     event.preventDefault();
@@ -257,8 +269,8 @@ function ReviewCallout({ review, onSelect }: ReviewCalloutProps) {
           <span className="text-xs font-medium text-muted-foreground">
             Won’t block confirmation
           </span>
-          {warnings.map((warning) => (
-            <span key={warning.code} className="flex items-center gap-2 text-[13px]">
+          {warnings.map((warning, index) => (
+            <span key={index} className="flex items-center gap-2 text-[13px]">
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
               {warning.message}
             </span>
@@ -377,11 +389,35 @@ function ScenarioCard({ scenario, checked, isConfirmed, disabled, onSelect }: Sc
   );
 }
 
-function ConfirmBar({ quote, scenario }: { quote: QuoteDetail; scenario: QuoteScenario }) {
+interface ConfirmBarProps {
+  quote: QuoteDetail;
+  scenario: QuoteScenario;
+  hasUnsavedDrafts: boolean;
+}
+
+function ConfirmBar({ quote, scenario, hasUnsavedDrafts }: ConfirmBarProps) {
   const { brandSlug } = route.useParams();
-  const confirm = useConfirmQuote({ brandSlug, quotationId: quote.id });
+  const queryClient = useQueryClient();
+  const input = { brandSlug, quotationId: quote.id };
+  const confirm = useConfirmQuote(input);
+  const isRevising = useIsRevisingQuote(input);
   const { blockers, total } = scenario.review;
   const currency = scenario.reviewedCurrency ?? scenario.currency;
+  const hint = isRevising
+    ? "Saving your changes…"
+    : hasUnsavedDrafts
+      ? "Save or discard your changes to confirm"
+      : blockers.length
+        ? `Resolve ${plural(blockers.length, "item")} to confirm`
+        : null;
+
+  function confirmQuote() {
+    // A field saves on blur, which runs just before this click.
+    if (queryClient.isMutating({ mutationKey: quoteKeys.revisions(input) }) > 0) {
+      return;
+    }
+    confirm.mutate(scenario.id);
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-3 border-t bg-background px-6 py-3">
@@ -396,15 +432,8 @@ function ConfirmBar({ quote, scenario }: { quote: QuoteDetail; scenario: QuoteSc
           </span>
         ) : null}
       </div>
-      {blockers.length ? (
-        <span className="text-xs text-muted-foreground">
-          Resolve {plural(blockers.length, "item")} to confirm
-        </span>
-      ) : null}
-      <Button
-        disabled={blockers.length > 0 || confirm.isPending}
-        onClick={() => confirm.mutate(scenario.id)}
-      >
+      {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+      <Button disabled={hint !== null || confirm.isPending} onClick={confirmQuote}>
         {confirm.isPending ? <LoaderCircle className="animate-spin" /> : null}
         Confirm quote
       </Button>

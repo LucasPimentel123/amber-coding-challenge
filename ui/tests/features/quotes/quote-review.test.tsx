@@ -14,6 +14,7 @@ import {
   aScenarioReview,
 } from "../../support/quotes.fixtures";
 import { quoteChangeHandler, quoteHandler, quotesHandler } from "../../support/quotes.handlers";
+import { deferred } from "../../support/deferred";
 import { renderApp } from "../../support/render-app";
 import { server } from "../../support/server";
 
@@ -51,6 +52,13 @@ const blockedScenario = aQuoteScenario({
         code: "missing_unit_price",
         message: `Add the unit price for ${typo}`,
         lineId: unmatchedLine.id,
+      },
+    ],
+    warnings: [
+      {
+        code: "possible_skipped_row",
+        message: "Row 14 may contain a quoted item that was not extracted.",
+        lineId: null,
       },
     ],
   }),
@@ -115,6 +123,9 @@ describe("Quote review", () => {
     expect(review.getByRole("textbox", { name: `Unit price for ${typo}` })).toHaveValue("");
     expect(
       review.getByRole("heading", { name: "Resolve 2 items before confirming the quote" }),
+    ).toBeInTheDocument();
+    expect(
+      review.getByText("Row 14 may contain a quoted item that was not extracted."),
     ).toBeInTheDocument();
     expect(review.getByRole("button", { name: "Confirm quote" })).toBeDisabled();
     expect(router.state.location.search).toEqual({ scenario: 2 });
@@ -235,6 +246,84 @@ describe("Quote review", () => {
     expect(review.queryByRole("button", { name: "Confirm quote" })).not.toBeInTheDocument();
     expect(review.queryByRole("textbox")).not.toBeInTheDocument();
     expect(review.getByRole("radio", { name: /Qty 5000/ })).toBeDisabled();
+  });
+
+  it("keeps a quote unconfirmed while a correction is invalid", async () => {
+    serveQuotes();
+    const changes = recordChanges(() => detail);
+    const { user } = renderApp(`/valden/quotes/${quote.id}`);
+
+    const review = await drawer();
+    const price = await review.findByRole("textbox", { name: "Unit price for OPP027-FNV-28-30" });
+    await user.clear(price);
+    await user.type(price, "12,5");
+    await user.click(review.getByRole("button", { name: "Confirm quote" }));
+
+    expect(review.getByRole("alert")).toHaveTextContent("Use a price above zero");
+    expect(review.getByText("Save or discard your changes to confirm")).toBeInTheDocument();
+    expect(review.getByRole("button", { name: "Confirm quote" })).toBeDisabled();
+    expect(changes).toEqual([]);
+  });
+
+  it("waits for a correction to save before the quote can be confirmed", async () => {
+    serveQuotes();
+    const saving = deferred();
+    const changes = recordChanges(() => detail);
+    server.use(
+      ...quoteChangeHandler(async ({ path, body }) => {
+        changes.push({ path, body });
+        await saving.promise;
+        return aQuoteDetail({
+          scenarios: [
+            aQuoteScenario({ lines: [aQuoteLine({ reviewedUnitPrice: "55" })] }),
+            blockedScenario,
+          ],
+        });
+      }),
+    );
+    const { user } = renderApp(`/valden/quotes/${quote.id}`);
+
+    const review = await drawer();
+    const price = await review.findByRole("textbox", { name: "Unit price for OPP027-FNV-28-30" });
+    await user.clear(price);
+    await user.type(price, "55");
+    await user.click(review.getByRole("button", { name: "Confirm quote" }));
+
+    expect(await review.findByText("Saving your changes…")).toBeInTheDocument();
+    expect(changes.map(({ path }) => path)).toEqual([
+      `/api/brands/valden/quotations/${quote.id}/lines/${aQuoteLine().id}`,
+    ]);
+    saving.resolve();
+    await waitFor(() =>
+      expect(review.getByRole("button", { name: "Confirm quote" })).toBeEnabled(),
+    );
+  });
+
+  it("drops an unsaved supplier name when the buyer moves to another quote", async () => {
+    server.use(
+      brandsHandler(),
+      quotesHandler(() => aQuotesPage({ quotes: [quote, other] })),
+      quoteHandler(({ quotationId }) =>
+        quotationId === quote.id
+          ? detail
+          : aQuoteDetail({ id: other.id, fileName: other.fileName, supplierName: "Ningbo Knits" }),
+      ),
+    );
+    const { user } = renderApp(`/valden/quotes/${quote.id}`);
+
+    let review = await drawer();
+    await review.findByRole("heading", { name: quote.supplierName ?? "" });
+    await user.click(review.getByRole("link", { name: "Next quote" }));
+    review = await drawer();
+    await user.click(await review.findByRole("button", { name: "Edit supplier name" }));
+    await user.clear(review.getByLabelText("Supplier name"));
+    await user.type(review.getByLabelText("Supplier name"), "Draft for B");
+    await user.click(review.getByRole("link", { name: "Previous quote" }));
+
+    expect(
+      await review.findByRole("heading", { name: quote.supplierName ?? "" }),
+    ).toBeInTheDocument();
+    expect(review.queryByLabelText("Supplier name")).not.toBeInTheDocument();
   });
 
   it("closes back to the same list page", async () => {

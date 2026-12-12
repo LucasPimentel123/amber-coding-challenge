@@ -3,7 +3,7 @@ import { createApp } from "../../../../../../src/app";
 import { WORKBOOK_LIMITS } from "../../../../../../src/modules/quotations/domain/rules/workbook-limits";
 import { LlmException } from "../../../../../../src/shared/exceptions/llm.exception";
 import { buildXlsx, number, text } from "../../../../../unit/__factories__/xlsx.factories";
-import { createBrand } from "../../../../__factories__/catalog.factories";
+import { createBrand, createProduct, createVariant } from "../../../../__factories__/catalog.factories";
 import { createQuote, createQuoteScenario } from "../../../../__factories__/quotations.factories";
 import FakeLlmService from "../../../../__fakes__/llm.fakes";
 
@@ -102,6 +102,92 @@ it("accepts concurrent uploads once and reopens ordered verified values, terms a
   expect(await upload(path, workbook, "renamed.xlsx")).toMatchObject({ status: 200, data: { id } });
   expect(llm.requests).toHaveLength(1);
   expect((await request(path + "/" + id + "/retry", { method: "POST" })).status).toBe(409);
+});
+
+it("links the same exact SKU across scenarios even when a price fails verification", async () => {
+  const { brand, upload, drained, request, path } = await setup([answer]);
+  const product = await createProduct(brand.id);
+  const variant = await createVariant(brand.id, product.id, { sku: "SKU-1" });
+  const { data: quote } = await upload();
+  await drained();
+
+  const { data } = await request(path + "/" + quote.id);
+  const matchedVariant = {
+    id: variant.id,
+    sku: variant.sku,
+    parentCode: product.code,
+    name: product.name,
+    color: variant.color,
+    size: variant.size,
+  };
+  expect(data.scenarios).toMatchObject([
+    { lines: [{ quotedSku: variant.sku, unitPrice: "12.5", matchedVariant }] },
+    { lines: [{ quotedSku: variant.sku, unitPrice: null, matchedVariant }] },
+  ]);
+});
+
+it("keeps line positions and quantities within each scenario across insert batches", async () => {
+  const items = Array.from({ length: 501 }, (_, i) => ({ sku: `SKU-${i + 1}`, cell: `A${i + 2}` }));
+  const cells = items.map(({ sku, cell }) => text(cell, sku));
+  const content = buildXlsx({
+    sheets: [{ name: "Prices", cells: [...cells, number("B1", 20), number("C1", 40)] }],
+  });
+  const scenarios = [field("20", "B1"), field("40", "C1")].map((quantity) => ({
+    ...answer.scenarios[0],
+    leadTime: null,
+    lines: items.map(({ sku, cell }) => ({
+      ...answer.scenarios[0].lines[0],
+      quotedSku: field(sku, cell),
+      quantity,
+      unitPrice: null,
+    })),
+  }));
+  const { upload, drained, request, path } = await setup([{ ...answer, supplierName: null, scenarios }]);
+  const { data: quote } = await upload(path, content);
+  await drained();
+
+  const { data } = await request(path + "/" + quote.id);
+  expect(data.scenarios).toMatchObject(
+    ["20", "40"].map((quantity) => ({
+      lines: items.map(({ sku }, i) => ({ quotedSku: sku, position: i + 1, quantity })),
+    })),
+  );
+});
+
+it("keeps typos, partial, missing and other-brand SKUs unlinked without losing source data", async () => {
+  const skus = ["0PP027-FNV-28-30", "OPP027-FNV-28", null, "CFS001-ICB-10"];
+  const scenario = answer.scenarios[0];
+  const lines = skus.map((sku, index) => ({
+    ...scenario.lines[0],
+    quotedSku: sku === null ? null : field(sku, `A${index + 1}`),
+    description: field("Shell pant", "B1"),
+    quantity: null,
+    unitPrice: null,
+  }));
+  const { brand, upload, drained, request, path } = await setup([
+    { ...answer, supplierName: null, scenarios: [{ ...scenario, leadTime: null, lines }] },
+  ]);
+  const product = await createProduct(brand.id, { name: "Shell pant" });
+  await createVariant(brand.id, product.id, { sku: "OPP027-FNV-28-30" });
+  const other = await createBrand();
+  const otherProduct = await createProduct(other.id);
+  await createVariant(other.id, otherProduct.id, { sku: "CFS001-ICB-10" });
+  const cells = skus.flatMap((sku, index) => (sku === null ? [] : [text(`A${index + 1}`, sku)]));
+  const content = buildXlsx({
+    sheets: [{ name: "Prices", cells: [...cells, text("B1", "Shell pant")] }],
+  });
+  const { data: quote } = await upload(path, content);
+  await drained();
+
+  const { data } = await request(path + "/" + quote.id);
+  expect(data.scenarios[0].lines).toMatchObject(
+    lines.map(({ quotedSku }) => ({
+      quotedSku: quotedSku?.value ?? null,
+      description: "Shell pant",
+      sourceCells: quotedSku ? { quotedSku: quotedSku.cells } : { description: [{ cell: "B1" }] },
+      matchedVariant: null,
+    })),
+  );
 });
 
 it("only retries a failed upload explicitly and atomically, using the stored file", async () => {

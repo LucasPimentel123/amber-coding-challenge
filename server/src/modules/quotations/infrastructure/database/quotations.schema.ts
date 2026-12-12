@@ -16,7 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { brandIsolationPolicy } from "../../../../shared/infrastructure/database/brand-isolation";
 import { timestamps } from "../../../../shared/infrastructure/database/timestamps";
-import { brands } from "../../../catalog/infrastructure/database/catalog.schema";
+import { brands, productVariants } from "../../../catalog/infrastructure/database/catalog.schema";
 import type { SourceCells } from "../../domain/types/cell-reference";
 import type { QuotationIssue } from "../../domain/types/quotation-issue";
 import { QUOTATION_STATUSES } from "../../domain/types/quotation-status";
@@ -116,6 +116,7 @@ export const quoteLines = pgTable(
     brandId: uuid().notNull(),
     id: uuid().primaryKey().defaultRandom(),
     scenarioId: uuid().notNull(),
+    productVariantId: uuid(),
     position: integer().notNull(),
     ...lineFields,
     ...extractionMetadata<keyof typeof lineFields>(),
@@ -129,6 +130,11 @@ export const quoteLines = pgTable(
       name: "quote_lines_scenario_fk",
       columns: [t.brandId, t.scenarioId],
       foreignColumns: [quoteScenarios.brandId, quoteScenarios.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "quote_lines_product_variant_fk",
+      columns: [t.brandId, t.productVariantId],
+      foreignColumns: [productVariants.brandId, productVariants.id],
     }).onDelete("restrict"),
     brandIsolationPolicy(t.brandId),
   ],

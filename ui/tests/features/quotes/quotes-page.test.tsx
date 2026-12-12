@@ -11,8 +11,9 @@ import {
 
 import { apiErrorResponse, brandsHandler } from "../../support/catalog.handlers";
 import { deferred } from "../../support/deferred";
-import { aQuote, aQuotesPage, anXlsxFile } from "../../support/quotes.fixtures";
+import { aQuote, aQuoteDetail, aQuotesPage, anXlsxFile } from "../../support/quotes.fixtures";
 import {
+  quoteHandler,
   quotesHandler,
   retryQuoteHandler,
   uploadQuoteHandler,
@@ -351,12 +352,14 @@ describe("Quotes page", () => {
     server.use(
       brandsHandler(),
       quotesHandler(() => aQuotesPage({ quotes: [ready] })),
+      quoteHandler(() => aQuoteDetail()),
     );
     const { router, user } = renderApp("/valden/quotes");
 
     await user.click(await screen.findByRole("link", { name: `Open ${ready.fileName}` }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/valden/quotes/${ready.id}`));
+    expect(await screen.findByRole("complementary", { name: "Quote review" })).toBeInTheDocument();
   });
 
   it("never shows the previous brand's quotes after switching brands", async () => {

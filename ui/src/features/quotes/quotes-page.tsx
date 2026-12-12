@@ -1,5 +1,5 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Outlet, useParams } from "@tanstack/react-router";
 import { CircleAlert, Info, X } from "lucide-react";
 import { useState } from "react";
 
@@ -23,7 +23,7 @@ import { UploadQuoteButton } from "@/features/quotes/upload-quote-button";
 import { describeError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-const route = getRouteApi("/$brandSlug/quotes/");
+const route = getRouteApi("/$brandSlug/quotes");
 const section = getNavSection("quotes");
 
 interface Notice {
@@ -39,6 +39,7 @@ export function QuotesPage() {
   const upload = useUploadQuote(brandSlug);
   const retry = useRetryQuote(brandSlug);
   const [notice, setNotice] = useState<Notice>();
+  const { quotationId: openQuoteId } = useParams({ strict: false });
 
   function setPage(page: number) {
     void navigate({ search: (previous) => ({ ...previous, page }) });
@@ -83,25 +84,34 @@ export function QuotesPage() {
   }
 
   return (
-    <>
+    <div className={cn("flex flex-1 flex-col", openQuoteId && "h-svh min-h-0")}>
       <PageHeader
         title={section.label}
         description={brand ? `Supplier quotations uploaded for ${brand.name}` : undefined}
         actions={<UploadQuoteButton isUploading={upload.isPending} onFile={uploadFile} />}
       />
-      <div className="flex flex-1 flex-col gap-4 p-6">
-        {notice ? <NoticeBanner notice={notice} onDismiss={() => setNotice(undefined)} /> : null}
-        <section aria-label="Quotes" className="overflow-hidden rounded-lg border bg-card">
-          <QuotesResults
-            brandSlug={brandSlug}
-            quotes={quotes}
-            isRetrying={retry.isPending}
-            onRetry={retryQuote}
-            onPageChange={setPage}
-          />
-        </section>
+      <div className="flex min-h-0 flex-1">
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 flex-col gap-4 p-6",
+            openQuoteId && "hidden overflow-y-auto lg:flex",
+          )}
+        >
+          {notice ? <NoticeBanner notice={notice} onDismiss={() => setNotice(undefined)} /> : null}
+          <section aria-label="Quotes" className="overflow-hidden rounded-lg border bg-card">
+            <QuotesResults
+              brandSlug={brandSlug}
+              quotes={quotes}
+              openQuoteId={openQuoteId}
+              isRetrying={retry.isPending}
+              onRetry={retryQuote}
+              onPageChange={setPage}
+            />
+          </section>
+        </div>
+        <Outlet />
       </div>
-    </>
+    </div>
   );
 }
 
@@ -136,6 +146,7 @@ function NoticeBanner({ notice, onDismiss }: NoticeBannerProps) {
 interface QuotesResultsProps {
   brandSlug: string;
   quotes: UseQueryResult<QuotesPageData>;
+  openQuoteId: string | undefined;
   isRetrying: boolean;
   onRetry: (quote: Quote) => void;
   onPageChange: (page: number) => void;
@@ -144,6 +155,7 @@ interface QuotesResultsProps {
 function QuotesResults({
   brandSlug,
   quotes,
+  openQuoteId,
   isRetrying,
   onRetry,
   onPageChange,
@@ -193,6 +205,7 @@ function QuotesResults({
       <QuotesTable
         brandSlug={brandSlug}
         quotes={data}
+        openQuoteId={openQuoteId}
         isUpdating={quotes.isPlaceholderData}
         isRetrying={isRetrying}
         onRetry={onRetry}

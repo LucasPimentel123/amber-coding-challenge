@@ -2,12 +2,12 @@ import { sql } from "drizzle-orm";
 import type { PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { db, sql as pgClient, type Tx } from "..";
 import { splitSku } from "../../../../modules/catalog/domain/rules/sku";
+import { inBatches } from "../in-batches";
 import { brands, products, productVariants } from "../schema";
 
 const CSV_PATH = new URL("./products.csv", import.meta.url);
 const CSV_COLUMNS = ["brand", "sku", "name", "color"] as const;
 const FIRST_DATA_LINE = 2;
-const BATCH_SIZE = 1000;
 
 type CsvRow = Record<(typeof CSV_COLUMNS)[number], string>;
 type CatalogRow = CsvRow & ReturnType<typeof splitSku>;
@@ -67,14 +67,6 @@ function upsertSet<T extends PgTable>(
   } as PgUpdateSetSource<T>;
 }
 
-async function inBatches<T, R>(items: T[], run: (batch: T[]) => Promise<R[]>): Promise<R[]> {
-  const results: R[] = [];
-  for (let i = 0; i < items.length; i += BATCH_SIZE) {
-    results.push(...(await run(items.slice(i, i + BATCH_SIZE))));
-  }
-  return results;
-}
-
 async function upsertBrands(tx: Tx, rows: CatalogRow[]): Promise<Map<string, string>> {
   const slugs = [...new Set(rows.map((row) => row.brand))];
   const upserted = await tx
@@ -104,16 +96,18 @@ function collectProducts(rows: CatalogRow[], brandIdBySlug: Map<string, string>)
 }
 
 async function upsertProducts(tx: Tx, items: NewProduct[]): Promise<Map<string, string>> {
-  const upserted = await inBatches(items, (batch) =>
-    tx
-      .insert(products)
-      .values(batch)
-      .onConflictDoUpdate({
-        target: [products.brandId, products.code],
-        set: upsertSet(products, ["name"]),
-      })
-      .returning({ id: products.id, brandId: products.brandId, code: products.code }),
-  );
+  const upserted = await inBatches({
+    items,
+    run: (batch) =>
+      tx
+        .insert(products)
+        .values(batch)
+        .onConflictDoUpdate({
+          target: [products.brandId, products.code],
+          set: upsertSet(products, ["name"]),
+        })
+        .returning({ id: products.id, brandId: products.brandId, code: products.code }),
+  });
   return new Map(upserted.map((product) => [productKey(product.brandId, product.code), product.id]));
 }
 
@@ -135,16 +129,18 @@ function buildVariants(
 }
 
 function upsertVariants(tx: Tx, items: NewVariant[]) {
-  return inBatches(items, (batch) =>
-    tx
-      .insert(productVariants)
-      .values(batch)
-      .onConflictDoUpdate({
-        target: [productVariants.brandId, productVariants.sku],
-        set: upsertSet(productVariants, ["productId", "color", "size"]),
-      })
-      .returning({ id: productVariants.id }),
-  );
+  return inBatches({
+    items,
+    run: (batch) =>
+      tx
+        .insert(productVariants)
+        .values(batch)
+        .onConflictDoUpdate({
+          target: [productVariants.brandId, productVariants.sku],
+          set: upsertSet(productVariants, ["productId", "color", "size"]),
+        })
+        .returning({ id: productVariants.id }),
+  });
 }
 
 async function seed() {

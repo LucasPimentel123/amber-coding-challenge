@@ -1,7 +1,8 @@
 # Server
 
-Bun + Hono + Drizzle (Postgres). A modular monolith: one folder per domain module, and the same four
-Clean Architecture layers inside each one. The reasoning is in [Decisions.md](Decisions.md) (002).
+Bun + Hono + Drizzle (Postgres). Organize the modular monolith by domain. Use the layers below as
+needed. Follow the [delivery priorities](../AGENTS.md#scope-and-delivery) and
+[architecture decisions](Decisions.md).
 
 ## Layout
 
@@ -28,8 +29,8 @@ src/
     └── interfaces/http/           # health routes, global middlewares
 ```
 
-Modules follow the roadmap: `catalog` (brands and products) exists; `quotations`, `negotiations` and
-`purchase-orders` come next. Create a folder only when it gets its first file.
+The modules are `catalog`, `quotations`, `negotiations` and `purchase-orders`. Create a folder only
+when it gets its first file.
 
 ## What each layer does
 
@@ -38,14 +39,14 @@ Dependencies point inward: `interfaces → application → domain ← infrastruc
 - **domain** imports nothing from the other layers and no I/O library (no Drizzle, Hono or LLM SDK).
   `rules/` holds every business decision as a pure function: data in, data out, no `await`. Time and
   ids come in as parameters. Rules are imported directly, never injected and never mocked.
-- **application** imports only `domain`. A use case is a class that receives its dependencies in the
-  constructor, typed by domain interfaces, and exposes a single `execute({ brandId, ... })` that takes
-  one object argument. It sets the
-  order of the steps (load, decide with a rule, persist) and knows nothing about HTTP or Drizzle.
-- **infrastructure** implements the domain interfaces. It is the only place that touches Drizzle, an
-  LLM SDK or a file parser. A repository receives `db` in its constructor.
-- **interfaces** is Hono: validate the request with Zod, call one use case, return the status. No
-  business rule and no database access here.
+- **application** imports only `domain`. Define a use case class with injected dependencies and one
+  `execute({ brandId, ... })` when steps need orchestration (load, decide, persist). Skip a wrapper
+  that would only forward an argument. Extract a service when steps are actually shared.
+- **infrastructure** implements repositories, queries and external adapters. It is the only place
+  that touches Drizzle, an LLM SDK or a file parser.
+- **interfaces** validates requests with Zod, invokes the operation and returns the HTTP response.
+  For a simple read, the module can inject a typed query function directly into the route. Keep
+  brand scoping, validation and error handling identical. Business rules and SQL stay outside routes.
 - **`<module>.module.ts`** is the only place that calls `new` on concrete classes. It builds one
   instance of each and returns `{ routes }` (plus background runners, when a module has them).
 
@@ -55,21 +56,21 @@ eligibility: `domain/rules`. It is "first this, then that": a use case. It impor
 
 ## Conventions
 
-- **Classes for I/O, functions for rules.** Anything that does I/O is a class with constructor
-  injection (`private readonly`), one per file, `export default class`. Pure rules are exported functions.
+- **Dependencies.** Prefer constructor injection for repositories and external adapters. A simple
+  read can use a function typed by its input and result. Reuse existing contracts and avoid a
+  separate interface for each operation. Pure rules are exported functions.
 - **Object args.** Functions and methods take one object argument, not positional ones, so call sites
   name every value. Skip it only on hot paths (per-row parsing in a tight loop).
-- **Tenancy.** `brandId` is a required field of the object argument of every `execute` and of every
-  repository method over brand-scoped data, and every such query filters by it. Brand data must never
+- **Tenancy.** Every brand-scoped use case, query function and repository method requires
+  `brandId` in its input object, and every such query filters by it. Brand data must never
   leak across brands. Brand-scoped routes are mounted in `app.ts` under `BRAND_SCOPE_PATH`
   (`/api/brands/:brandSlug`), behind the `brandScope` middleware, and read the active brand from
   `c.var.brand`. Row-level security is the floor under that filter (Decisions.md, 003): every
-  brand-scoped table declares `brandIsolationPolicy(t.brandId)`, and a repository over brand-scoped
-  data receives `BrandScopedDatabase` instead of `db` and runs its queries in `run({ brandId, work })`,
+  brand-scoped table declares `brandIsolationPolicy(t.brandId)`. Repositories and standalone queries
+  over brand data receive `BrandScopedDatabase` and run inside `run({ brandId, work })`,
   which switches to the `amber_app` role and sets the active brand for that transaction only.
-- **Routes, not controllers (Hono RPC).** `<module>.routes.ts` exports a function that receives the
-  use cases and returns a chained `new Hono()` with inline handlers. `app.ts` mounts it with a chained
-  `.route()`, which is what makes `AppType` type the UI client. Controller classes break that inference.
+- **Hono RPC.** `<module>.routes.ts` receives use cases or queries and returns a chained `new Hono()`
+  with inline handlers. The chained `.route()` in `app.ts` lets `AppType` type the UI client.
 - **AI proposes, the domain decides.** LLM output is untrusted input: it goes through a `domain/rules`
   function before it becomes state. Prompts live in the module's `application/`. LLM calls go through
   one interface (`shared/domain/services/llm.service.ts`) with a class per provider in
@@ -102,7 +103,9 @@ eligibility: `domain/rules`. It is "first this, then that": a use case. It impor
   fake class that implements the domain interface (`tests/integration/__fakes__/*.fakes.ts`).
   `tests/evals/`: real LLM, outside CI.
 - **Running tests.** Vitest, with the `unit` and `integration` projects in `vitest.config.ts`
-  (`bun run test`, `test:unit`, `test:integration`, `test:watch`). Import `describe`/`it`/`expect`
+  (`bun run test`, `test:unit`, `test:integration`, `test:watch`). The evals have their own config
+  (`vitest.evals.config.ts`, `bun run test:evals`), so `bun run test` never calls a real LLM, and
+  `vitest.config.ts` blanks `OPENAI_API_KEY` for the other projects. Import `describe`/`it`/`expect`
   from `vitest`; there are no globals. Integration tests run one file at a time against the database
   named after `DATABASE_URL` plus `_test`, which the global setup creates and pushes the schema to.
   Every table is truncated before each test, so a test creates its own data with the factories in
@@ -134,10 +137,9 @@ These apply to every file, scripts included (`push.ts`, `seed/`).
 
 ## Adding a feature
 
-1. `domain`: add the types and the rule (a pure function), with its unit test.
-2. `domain`: declare the interface for any I/O the use case needs.
-3. `application`: write the use case.
-4. `infrastructure`: implement the interface. A new table goes in `<module>.schema.ts` and is
-   re-exported from `shared/infrastructure/database/schema.ts`.
-5. `interfaces/http`: add the request schema and the route.
-6. Wire it in `<module>.module.ts`. A new module is also mounted in `app.ts`.
+Start with the acceptance criteria. Add only the pieces the operation needs. A simple lookup can
+use a route and an injected query. For a state change, keep decisions in pure rules and coordinate
+validation, I/O and persistence in a use case. Test critical rules and integration boundaries.
+
+Put new tables in `<module>.schema.ts` and re-export them from `shared/infrastructure/database/schema.ts`.
+Wire dependencies in `<module>.module.ts` and mount new modules in `app.ts`.

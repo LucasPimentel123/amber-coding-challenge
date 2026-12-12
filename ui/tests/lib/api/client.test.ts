@@ -14,25 +14,18 @@ describe("request", () => {
     await expect(request(api.brands.$get())).resolves.toEqual({ data: [valden] });
   });
 
-  it("throws an ApiError with the status, code and message of the error body", async () => {
-    server.use(
-      http.get("*/api/brands", () =>
-        apiErrorResponse({
-          status: 501,
-          code: "not_implemented",
-          message: "Listing brands is not implemented yet",
-        }),
-      ),
-    );
+  it.each([
+    { status: 501, code: "not_implemented", message: "Listing brands is not implemented yet" },
+    { status: 422, code: "unreadable_file", message: "The file is password-protected." },
+    { status: 503, code: "llm_unavailable", message: "LLM is unavailable" },
+    { status: 502, code: "llm_failed", message: "LLM returned invalid output" },
+  ])("preserves the status, code and message for $code", async (response) => {
+    server.use(http.get("*/api/brands", () => apiErrorResponse(response)));
 
     const error = await request(api.brands.$get()).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({
-      status: 501,
-      code: "not_implemented",
-      message: "Listing brands is not implemented yet",
-    });
+    expect(error).toMatchObject(response);
   });
 
   it("throws an ApiError with an unknown code when the error body is not the API's", async () => {

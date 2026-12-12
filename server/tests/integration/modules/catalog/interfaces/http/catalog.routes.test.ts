@@ -29,7 +29,7 @@ function skus(body: { data: { sku: string }[] }) {
 }
 
 describe("GET /api/brands", () => {
-  it("lists every brand by name, with only its public fields", async () => {
+  it("lists every brand by name in descending order, with only its public fields", async () => {
     const valden = await createBrand({ slug: "valden", name: "Valden" });
     const solenne = await createBrand({ slug: "solenne", name: "Solenne" });
 
@@ -38,8 +38,8 @@ describe("GET /api/brands", () => {
     expect(status).toBe(200);
     expect(body).toEqual({
       data: [
-        { id: solenne.id, slug: "solenne", name: "Solenne" },
         { id: valden.id, slug: "valden", name: "Valden" },
+        { id: solenne.id, slug: "solenne", name: "Solenne" },
       ],
     });
   });
@@ -123,6 +123,28 @@ describe("GET /api/brands/:brandSlug/products", () => {
 
     expect(body.data).toMatchObject([{ id: valdenVariant.id, sku: "OPP029-A" }]);
     expect(body.pagination.total).toBe(1);
+  });
+
+  it("searches the brand's variants by SKU or product name, counting only the matches", async () => {
+    const valden = await createBrand({ slug: "valden" });
+    const solenne = await createBrand({ slug: "solenne" });
+    await createProductWithSkus(valden.id, { code: "OPP027", name: "Wide-leg trouser" }, [
+      "OPP027-FNV-28",
+      "OPP027-FNV-30",
+    ]);
+    await createProductWithSkus(valden.id, { code: "EKA03", name: "Linen trouser" }, ["EKA03-M"]);
+    await createProductWithSkus(valden.id, { code: "MB013", name: "100% wool coat" }, ["MB013-S"]);
+    await createProductWithSkus(solenne.id, { code: "OPP027", name: "Trouser" }, ["OPP027-FNV-29"]);
+
+    const bySku = await getJson("/api/brands/valden/products?search=opp027-fnv");
+    const byName = await getJson("/api/brands/valden/products?search=TROUSER&pageSize=1");
+    const literal = await getJson("/api/brands/valden/products?search=0%25");
+
+    expect(skus(bySku.body)).toEqual(["OPP027-FNV-28", "OPP027-FNV-30"]);
+    expect(bySku.body.pagination.total).toBe(2);
+    expect(skus(byName.body)).toEqual(["EKA03-M"]);
+    expect(byName.body.pagination.total).toBe(3);
+    expect(skus(literal.body)).toEqual(["MB013-S"]);
   });
 
   it("rejects an invalid page", async () => {

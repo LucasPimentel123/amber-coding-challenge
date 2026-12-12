@@ -18,7 +18,7 @@ brands (`valden`: 9,133, `solenne`: 920) and four columns: `brand, sku, name, co
 - `(brand, sku)` is unique.
 
 In this challenge `products.csv` is the **immutable source of truth**. The catalog is seeded from it and
-never edited through the app. No version (V1 to V7) needs catalog editing, attribute management or
+never edited through the app. The challenge does not require catalog editing, attribute management or
 dynamic product types. Quotations, negotiations and POs only look products up by SKU, name and search.
 
 ### Decision
@@ -41,7 +41,7 @@ product_variants   id, brand_id, product_id, sku, color, size NULL    UNIQUE (br
 
 - **Flat table, one row per SKU.** This is the CSV shape. It repeats the product name on every variant
   and shows about 9k near-duplicate rows in the catalog instead of about 600 products. It also makes
-  V3 matching harder, because SKU typos (`0PP027`, `EKA03`, `PHS8`) are almost always in the style
+  matching harder, because SKU typos (`0PP027`, `EKA03`, `PHS8`) are almost always in the style
   segment.
 - **Generic options (`option_names text[]` on the product, `options jsonb` on the variant).** This
   supports any product type. Our catalog has only two fixed dimensions (color and size) and is immutable, so the flexibility has no use here yet.
@@ -79,7 +79,8 @@ Three facts about this project shaped the choice:
   same four layers: `domain`, `application`, `infrastructure`, `interfaces`. Dependencies point to
   `domain`. The layers are described in [AGENTS.md](AGENTS.md).
 - **Functional core, imperative shell.** Business decisions are pure functions in `domain/rules`,
-  tested without mocks. Everything that does I/O is a class with constructor injection.
+  tested without mocks. Modules inject repositories and external adapters. A simple read can use
+  an injected query function directly, with the same brand isolation as other operations.
 - **AI proposes, the domain decides.** LLM output is treated as untrusted input and goes through a
   domain rule before it becomes state. The 60% capacity limit, for example, is enforced by a rule and
   not by a prompt, and the ranking is computed while the LLM only writes the explanation.
@@ -133,7 +134,7 @@ no users yet. With auth, the policy would read the brand from the user's session
 - **`auth.uid()` as in production.** Needs Supabase Auth or an equivalent JWT, which the challenge
   doesn't have.
 - **A transaction per request.** It would hold a connection and a transaction open during the LLM calls
-  of the negotiation (V4). The transaction lasts one repository call instead.
+  of the negotiation. The transaction lasts one repository call instead.
 
 ### Cost
 
@@ -141,3 +142,165 @@ One `BEGIN`, one `set_config` statement and one `COMMIT` per brand-scoped reposi
 equality on the first column of the `(brand_id, ...)` indexes. `drizzle-kit push` (0.31) can't manage
 the policy expressions, so `push.ts` creates the role, grants it, and applies the expressions after
 the push.
+
+## 004: Quotation extraction (the LLM extracts, the code verifies against the cells)
+
+**Status:** V2. Decided during planning, before the implementation.
+
+### Context
+
+A supplier quotation arrives as an XLSX file with no fixed layout. The four sample files show how much
+it varies:
+
+- Scenarios are expressed in three ways: stacked blocks in the same table (`quotation_1`), one price
+  column per quantity (`quotation_2`) and one worksheet per scenario (`quotation_3`).
+- Labels come in other languages (`quotation_4` is in Chinese), and its unit price and quantity headers
+  are swapped in relation to the data under them.
+- Some values have no cell of their own: the quantity inside a header (`Unit FOB Price - Qty 1000`),
+  the supplier inside a sentence (`Factory Name: Prestige Manufacturing Co., Ltd.`).
+- Each file has 20 to 25 items in one or two scenarios.
+
+Two facts weigh on the choice. The challenge is tested with a spreadsheet of a different layout that we
+don't have. And the extracted numbers become the baseline of the negotiation and, later, a purchase
+order, so a number the file doesn't contain must not get in.
+
+### Decision
+
+Extraction runs in three steps:
+
+1. **Workbook reading (code).** The file becomes a faithful copy of the spreadsheet: every worksheet
+   and what each cell holds (value, merged ranges, cached formula results, number formats). Nothing is
+   interpreted. A file that can't be read is rejected here, before any LLM call.
+2. **Extraction (LLM).** The LLM receives that copy and returns the whole quotation (supplier,
+   commercial terms, scenarios and lines), and every value comes with the cell it was taken from.
+3. **Verification (code).** A domain rule checks every value against its cited cells. Unsupported
+   values become null and an issue retains the original references. Possible gaps in the lines are
+   reported on the scenario for a buyer to review.
+
+This is "AI proposes, the domain decides" (002) applied to extraction: the LLM is free to understand
+any layout, and the code proves each number against the source. The cell reference also gives every
+extracted value its origin in the file.
+
+Verification proves that a number is in the file, not that it is the right field. If the LLM takes the
+price for the quantity, the number still matches its cell. Those errors are caught by the inconsistency
+rules (a fractional quantity, quantity times price different from the total), not by this step.
+
+### Alternatives considered
+
+- **Layout map: the LLM describes the layout, the code copies the values.** The LLM would answer a
+  fixed set of questions (header row, which column is what, how scenarios are expressed) and the code
+  would read the cells. Time and cost stay constant with the size of the file, no row can be skipped,
+  and the LLM never transcribes a number. But it only handles layouts that fit the shapes we would
+  predict from four files. A size matrix (one quantity column per size), price tiers in a separate
+  table or two tables side by side would either fail or be forced into the nearest shape and produce
+  wrong data that looks right. That is the scenario the challenge tests.
+- **Sending the file to the LLM without reading it ourselves.** Something converts the XLSX to text
+  anyway. Leaving it to a generic conversion means not knowing what the model saw (a second worksheet,
+  merged cells and dates can be lost), and there would be no cells to verify against.
+- **Heuristics only, no LLM.** A dictionary of header names can't cover other languages or a layout it
+  has never seen.
+
+### Cost
+
+- Time and cost grow with the number of lines, and a very large file can exceed the output limit of
+  the model. Not measured yet on the sample files.
+- For each scenario and worksheet, V2 checks only the rows between the first and last verified
+  item references. Each item uses its SKU or, if unavailable, its description. An unrepresented
+  row with data in those columns may be a missed item or a heading. This check cannot detect
+  omissions at the edges or entirely missing tables, worksheets or scenarios. Revisit it with
+  the results of #27.
+- Extracting the same file twice can differ in a line, since the LLM writes the whole quotation.
+- For values without a cell of their own, the check is looser: the value appears in the text of the
+  cell.
+
+### When to revisit
+
+Revisit if quotations reach hundreds of lines, or if the extraction time becomes a problem for the
+upload. The layout map can then take over the table of lines, where it is strongest, while the
+workbook reading and the verification stay as they are.
+
+## 005: Uploaded files are processed inside the API (no external storage, isolated worker, sandbox or antivirus)
+
+**Status:** V2 (issue #19)
+
+### Context
+
+An uploaded quotation is a file from outside the company, read by a parser (SheetJS) that turns it into
+a cell grid (004). In production, this kind of processing usually takes four measures:
+
+- **External storage.** The browser uploads the file straight to object storage (S3, GCS, Supabase
+  Storage) through a signed URL, so the API never holds the bytes.
+- **Isolated worker.** The parser runs in a separate container or job (a Cloud Run Job, a Lambda), with
+  its own memory and time limits, so a heavy file can't take the API down.
+- **Sandbox.** That worker has no network and no credentials, so a flaw in the parser can't reach the
+  database or other brands' data.
+- **Antivirus.** The file is scanned (ClamAV, GuardDuty Malware Protection) before it is processed.
+
+Amber's own stack has the pieces for this: Supabase Storage behind a thin abstraction, Cloud Run Jobs
+for imports and Inngest for durable workflows. This app is a coding challenge: one instance, run
+locally with Docker, with no users and no production data. The four measures would add services and
+moving parts that nothing here needs.
+
+### Decision
+
+None of the four. The file goes through the API, is stored in Postgres with the quotation
+(`quotes.original_file`) and is read in the API process. What protects the process is a set of limits
+checked before SheetJS opens the file, from the index of the ZIP and without inflating it:
+
+| Limit | Value | Why |
+| --- | --- | --- |
+| File size | 10 MB | A supplier quotation is a few KB to 1 or 2 MB. |
+| All parts, uncompressed | 50 MB | Stops a file that expands far beyond its size (a ZIP bomb). |
+| Parts SheetJS parses (all but images and `.bin`), uncompressed | 5 MB | Bounds the cells parsed: 10,000 cells take about 1.2 MB in the densest sample file. |
+| Cells with data, after reading | 10,000 | Bounds what the LLM receives. |
+
+Measured on the reader: 10,000 cells take about 50 ms and 60 MB. The most expensive file that passes
+the limits before parsing (about 170,000 cells) takes about 0.5 s and 230 MB, and is then rejected by
+the cell limit. Without the 5 MB limit, a 5 MB file with 1.5 million cells took 3.6 s and 1.1 GB.
+
+The reader stays behind the `WorkbookReader` interface, and `WorkbookIntakeService` is the single
+entry point that reads and checks a file. Decision 006 covers background extraction and retries.
+
+### Cost
+
+- The parsing is synchronous: while a file is read, the API answers no other request, for up to about
+  0.5 s.
+- A flaw in SheetJS would run in the API process, which has the database credentials. SheetJS is pinned
+  to 0.20.3 from its CDN, since the npm package stopped at 0.18.5, which has known vulnerabilities.
+- The sizes are the ones the ZIP declares for each part. A file crafted to understate them gets past
+  the limits before parsing and only meets the cell limit after.
+- The file is kept in Postgres, which grows with every upload.
+
+### When to revisit
+
+Before this runs for real customers or with real supplier files. The move follows the seams already in
+place: the file goes to storage behind an abstraction, `WorkbookIntakeService` becomes a step of a
+durable workflow (Inngest at Amber) run in an isolated job, and a scan runs before it. The domain
+(the cell grid, the extraction rules and the verification) doesn't change.
+
+## 006. Quotation uploads and retries
+
+The [extraction trials](tests/evals/modules/quotations/README.md) took 39–76 seconds on the four
+sample files with the default model. The API commits the original XLSX and returns the quotation
+ID with HTTP 202 while extraction runs. Clients can poll the detail endpoint or reopen it later.
+
+Postgres computes SHA-256 from the uploaded bytes and enforces uniqueness within each brand.
+Uploading identical bytes, even under a different filename, returns the original record and name.
+Processing records return 202. Completed and failed records return 200. Saving a workbook again
+can change its bytes and create a new quotation.
+
+Only `POST /api/brands/:brandSlug/quotations/:quotationId/retry` restarts a failed extraction.
+It clears the failure and switches the existing record to processing in one conditional update.
+The winner returns 202 and schedules the stored file. Other states return 409. Records outside
+the active brand return 404.
+
+The API uses a simple in-memory queue built with a promise chain. A single Bun process handles
+one extraction at a time. Only brand and quotation IDs wait in memory. On startup, the API rebuilds
+the queue from pending records in Postgres for each brand before accepting uploads. For a single
+API instance, this avoids the extra dependencies and infrastructure of BullMQ with Redis,
+Amazon SQS or RabbitMQ.
+
+The model call runs outside a transaction. Verified fields, issues, scenarios, lines and the
+final status commit together.
+An interruption after a model call can repeat that call on restart. Multiple API instances would
+need a shared job claim before running extraction.

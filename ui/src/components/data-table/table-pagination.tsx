@@ -1,21 +1,24 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import type { ProductsPage } from "@/features/products/products.queries";
+import type { Pagination } from "../../../../server/src/shared/domain/types/page";
 
-interface ProductsPaginationProps {
-  pagination: ProductsPage["pagination"];
+import { Button } from "@/components/ui/button";
+
+interface TablePaginationProps {
+  pagination: Pagination;
+  itemLabel: string;
   disabled: boolean;
   onPageChange: (page: number) => void;
 }
 
 const numberFormat = new Intl.NumberFormat("en-US");
 
-export function ProductsPagination({
+export function TablePagination({
   pagination,
+  itemLabel,
   disabled,
   onPageChange,
-}: ProductsPaginationProps) {
+}: TablePaginationProps) {
   const { page, pageSize, total, totalPages } = pagination;
   const first = (page - 1) * pageSize + 1;
   const last = Math.min(page * pageSize, total);
@@ -27,7 +30,7 @@ export function ProductsPagination({
     >
       <p>
         Showing {numberFormat.format(first)}–{numberFormat.format(last)} of{" "}
-        {numberFormat.format(total)} variants
+        {numberFormat.format(total)} {itemLabel}
       </p>
       <div className="flex items-center gap-2">
         <span>

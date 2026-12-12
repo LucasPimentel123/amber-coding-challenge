@@ -12,13 +12,18 @@
     "test": "bun --bun vitest run",
     "test:unit": "bun --bun vitest run --project unit",
     "test:integration": "bun --bun vitest run --project integration",
-    "test:watch": "bun --bun vitest"
+    "test:watch": "bun --bun vitest",
+    "test:evals": "bun --bun vitest run --config vitest.evals.config.ts"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.1",
+    "bignumber.js": "^11.1.5",
     "drizzle-orm": "^0.45.4",
+    "fflate": "^0.8.4",
     "hono": "^4.7.0",
+    "openai": "^7.74.0",
     "postgres": "^3.4.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
   "devDependencies": {

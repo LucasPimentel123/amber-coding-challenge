@@ -49,8 +49,21 @@ docker compose exec web bun run test
 Integration tests use a separate `amber_test` database in the same Postgres container. It is created
 and synced on the first run and emptied before each test, so the development data is never touched.
 
-On every pull request, GitHub Actions runs the server unit tests and the UI tests
-([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+Unit and integration tests use a fake LLM with the API key blanked. The separate evals call
+OpenAI and incur API usage. Set `OPENAI_API_KEY` in the gitignored root `.env` (see Configuration).
+For [quotation extraction evals and results](server/tests/evals/modules/quotations/README.md),
+place `quotation_1.xlsx` through `quotation_4.xlsx` under the gitignored
+`local-storage/context/documents/` and run from the repository root:
+
+```bash
+docker compose run --rm --no-deps --build \
+  -v "$PWD/local-storage/context/documents:/samples:ro" \
+  server bun run test:evals quotation-extraction
+```
+
+Omit `quotation-extraction` to include the provider smoke test. CI needs neither the samples nor a key.
+On every pull request, [GitHub Actions](.github/workflows/ci.yml) type-checks the server and UI,
+builds the UI, and runs the UI tests, server unit tests and integration tests against Postgres 17.
 
 ## UI tooling
 
@@ -76,6 +89,10 @@ Every setting has a default. To override one, copy `.env.example` to `.env` and 
 cp .env.example .env
 # e.g. SERVER_HOST_PORT=3001
 ```
+
+Quotation extraction and the negotiation agents call OpenAI (`gpt-6.2-sol` by default). Set
+`OPENAI_API_KEY` in `.env` to use them; without it the rest of the app works and every LLM call answers
+`503`. `OPENAI_MODEL` and `OPENAI_REASONING_EFFORT` override the model and its reasoning effort.
 
 ## Stopping
 

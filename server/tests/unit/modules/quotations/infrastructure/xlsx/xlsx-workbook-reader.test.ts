@@ -1,0 +1,347 @@
+import { strToU8 } from "fflate";
+import { describe, expect, it } from "vitest";
+import { WORKBOOK_LIMITS } from "../../../../../../src/modules/quotations/domain/rules/workbook-limits";
+import type { Worksheet } from "../../../../../../src/modules/quotations/domain/types/workbook";
+import XlsxWorkbookReader from "../../../../../../src/modules/quotations/infrastructure/xlsx/xlsx-workbook-reader";
+import {
+  buildCompoundFile,
+  buildXlsx,
+  buildZip,
+  number,
+  text,
+  type XlsxCell,
+  type XlsxWorkbook,
+} from "../../../../__factories__/xlsx.factories";
+import { unreadableFileThrownBy } from "../../../../support/thrown-by";
+
+const reader = new XlsxWorkbookReader();
+const CURRENCY = '"$"#,##0.00';
+
+function readSheet(cells: XlsxCell[], workbook: Partial<XlsxWorkbook> = {}): Worksheet {
+  const [worksheet] = reader.read({
+    content: buildXlsx({ sheets: [{ name: "Quote", cells }], ...workbook }),
+  }).worksheets;
+  if (!worksheet) throw new Error("The workbook has no worksheet");
+  return worksheet;
+}
+
+function readCell(cell: XlsxCell, workbook: Partial<XlsxWorkbook> = {}) {
+  const [read] = readSheet([cell], workbook).cells;
+  return read;
+}
+
+describe("XlsxWorkbookReader", () => {
+  describe("cell values", () => {
+    it("reads a shared string with its address and position", () => {
+      expect(readCell(text("B17", "PHS001-OBS-XL"))).toEqual({
+        kind: "string",
+        value: "PHS001-OBS-XL",
+        address: "B17",
+        row: 17,
+        column: 2,
+        text: "PHS001-OBS-XL",
+        numberFormat: null,
+        formula: null,
+      });
+    });
+
+    it("keeps the surrounding spaces and the language of a string", () => {
+      expect(readCell(text("A5", "  币种：美元（USD ")).value).toBe("  币种：美元（USD ");
+    });
+
+    it("joins the runs of a rich text string", () => {
+      expect(readCell(text("A1", ["Factory Name: ", "Prestige"])).value).toBe(
+        "Factory Name: Prestige",
+      );
+    });
+
+    it("reads an inline string", () => {
+      expect(readCell({ ref: "A1", kind: "inlineString", text: "Lead Time" }).value).toBe(
+        "Lead Time",
+      );
+    });
+
+    it("reads a number without a format as General", () => {
+      expect(readCell(number("C7", 60))).toMatchObject({
+        kind: "number",
+        value: 60,
+        text: "60",
+        numberFormat: null,
+      });
+    });
+
+    it("keeps the stored number and shows it with its format", () => {
+      expect(readCell(number("G20", 8.4499999999999993, "0.00"))).toMatchObject({
+        kind: "number",
+        value: 8.45,
+        text: "8.45",
+        numberFormat: "0.00",
+      });
+      expect(readCell(number("F18", 23987.999999999996, CURRENCY))).toMatchObject({
+        value: 23987.999999999996,
+        text: "$23,988.00",
+        numberFormat: CURRENCY,
+      });
+    });
+
+    it("reads a boolean", () => {
+      expect(readCell({ ref: "A1", kind: "boolean", value: true })).toMatchObject({
+        kind: "boolean",
+        value: true,
+        text: "TRUE",
+      });
+    });
+
+    it("reads an error with the formula that produced it", () => {
+      expect(
+        readCell({
+          ref: "D3",
+          kind: "error",
+          value: "#DIV/0!",
+          formula: { kind: "normal", text: "B3/C3" },
+        }),
+      ).toMatchObject({ kind: "error", value: "#DIV/0!", text: "#DIV/0!", formula: "B3/C3" });
+    });
+  });
+
+  describe("dates", () => {
+    it("reads a number with a date format as an ISO date", () => {
+      expect(readCell(number("B11", 46023, "m/d/yy"))).toMatchObject({
+        kind: "date",
+        value: "2026-01-01",
+        text: "1/1/26",
+        numberFormat: "m/d/yy",
+      });
+    });
+
+    it("counts from 1904 when the workbook uses that date system", () => {
+      expect(readCell(number("B11", 44561, "yyyy-mm-dd"), { date1904: true }).value).toBe(
+        "2026-01-01",
+      );
+    });
+
+    it("keeps the time of a date with time", () => {
+      expect(readCell(number("A1", 46023.5, "yyyy-mm-dd hh:mm")).value).toBe("2026-01-01T12:00:00");
+    });
+
+    it("reads a time without a date as a time", () => {
+      expect(readCell(number("A1", 0.75, "h:mm")).value).toBe("18:00:00");
+    });
+  });
+
+  describe("formulas", () => {
+    it("keeps the formula next to its cached result", () => {
+      expect(
+        readCell({
+          ref: "H17",
+          kind: "number",
+          value: 3960,
+          numberFormat: CURRENCY,
+          formula: { kind: "normal", text: "PRODUCT(F17,G17)" },
+        }),
+      ).toMatchObject({
+        kind: "number",
+        value: 3960,
+        text: "$3,960.00",
+        formula: "PRODUCT(F17,G17)",
+      });
+    });
+
+    it("writes out a shared formula in every cell that uses it", () => {
+      const worksheet = readSheet([
+        {
+          ref: "F9",
+          kind: "number",
+          value: 42750,
+          formula: { kind: "sharedMaster", text: "C9*D9*(1-E9*0.01)", index: 0, range: "F9:F10" },
+        },
+        { ref: "F10", kind: "number", value: 27475, formula: { kind: "sharedChild", index: 0 } },
+      ]);
+
+      expect(
+        worksheet.cells.map(({ address, value, formula }) => ({ address, value, formula })),
+      ).toEqual([
+        { address: "F9", value: 42750, formula: "C9*D9*(1-E9*0.01)" },
+        { address: "F10", value: 27475, formula: "C10*D10*(1-E10*0.01)" },
+      ]);
+    });
+
+    it("reads a formula that returns text", () => {
+      expect(
+        readCell({
+          ref: "A1",
+          kind: "formulaString",
+          value: "Thai Textiles",
+          formula: { kind: "normal", text: 'UPPER("Thai Textiles")' },
+        }),
+      ).toMatchObject({
+        kind: "string",
+        value: "Thai Textiles",
+        formula: 'UPPER("Thai Textiles")',
+      });
+    });
+
+    it("marks a formula with no cached result as missing", () => {
+      expect(
+        readCell({
+          ref: "E32",
+          kind: "formulaWithoutResult",
+          formula: { kind: "normal", text: "SUM(E9:E31)" },
+        }),
+      ).toMatchObject({ kind: "missing", value: null, formula: "SUM(E9:E31)" });
+    });
+  });
+
+  describe("worksheet layout", () => {
+    it("leaves out cells that only have a style", () => {
+      const worksheet = readSheet([
+        text("B10", "Date"),
+        { ref: "B9", kind: "styleOnly", numberFormat: CURRENCY },
+        { ref: "C9", kind: "styleOnly", numberFormat: CURRENCY },
+      ]);
+
+      expect(worksheet.cells.map(({ address }) => address)).toEqual(["B10"]);
+    });
+
+    it("lists the cells by row, then by column", () => {
+      const worksheet = readSheet([
+        number("C2", 1),
+        number("A2", 2),
+        number("B1", 3),
+        number("AA1", 4),
+      ]);
+
+      expect(worksheet.cells.map(({ address }) => address)).toEqual(["B1", "AA1", "A2", "C2"]);
+    });
+
+    it("reads the merged ranges, with the value only in the first cell", () => {
+      const content = buildXlsx({
+        sheets: [
+          { name: "Quote", cells: [text("B3", "Thai Textiles")], merges: ["B3:E3", "B8:H8"] },
+        ],
+      });
+
+      const [worksheet] = reader.read({ content }).worksheets;
+
+      expect(worksheet?.mergedRanges).toEqual(["B3:E3", "B8:H8"]);
+      expect(worksheet?.cells.map(({ address }) => address)).toEqual(["B3"]);
+    });
+
+    it("reads the hidden rows and columns", () => {
+      const content = buildXlsx({
+        sheets: [
+          { name: "Quote", cells: [text("A1", "SKU")], hiddenRows: [4, 7], hiddenColumns: [2, 5] },
+        ],
+      });
+
+      expect(reader.read({ content }).worksheets[0]).toMatchObject({
+        hiddenRows: [4, 7],
+        hiddenColumns: [2, 5],
+      });
+    });
+
+    it("reads every worksheet in order, with its visibility", () => {
+      const content = buildXlsx({
+        sheets: [
+          { name: "Quote 1", cells: [text("A1", "one")] },
+          { name: "Costs", state: "hidden", cells: [text("A1", "two")] },
+          { name: "Macros", state: "veryHidden", cells: [] },
+          { name: "Quote 2", cells: [text("A1", "three")] },
+        ],
+      });
+
+      expect(
+        reader.read({ content }).worksheets.map(({ name, visibility }) => ({ name, visibility })),
+      ).toEqual([
+        { name: "Quote 1", visibility: "visible" },
+        { name: "Costs", visibility: "hidden" },
+        { name: "Macros", visibility: "veryHidden" },
+        { name: "Quote 2", visibility: "visible" },
+      ]);
+    });
+  });
+
+  describe("files it can't read", () => {
+    const xlsx = buildXlsx({ sheets: [{ name: "Quote", cells: [text("A1", "SKU")] }] });
+
+    it.each([
+      { case: "a CSV file", content: strToU8("SKU,Qty\nOB006-ICB-S,1000\n") },
+      { case: "an empty file", content: new Uint8Array() },
+      { case: "a PDF file", content: strToU8("%PDF-1.7\n") },
+    ])("rejects $case as not an XLSX", ({ content }) => {
+      const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+      expect(error.reason).toBe("not_xlsx");
+      expect(error.message).toBe(
+        "The file is not an XLSX spreadsheet. Save it as an Excel Workbook (.xlsx) and upload it again.",
+      );
+    });
+
+    it("rejects a ZIP archive that isn't a workbook", () => {
+      const content = buildZip({ "word/document.xml": strToU8("<document/>") });
+
+      const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+      expect(error.reason).toBe("not_xlsx");
+      expect(error.message).toContain("ZIP archive but not an XLSX spreadsheet");
+    });
+
+    it("rejects the old Excel format", () => {
+      const error = unreadableFileThrownBy(() =>
+        reader.read({ content: buildCompoundFile(["Workbook"]) }),
+      );
+
+      expect(error.reason).toBe("not_xlsx");
+      expect(error.message).toContain("old Excel format (.xls)");
+    });
+
+    it("rejects a password-protected file", () => {
+      const content = buildCompoundFile(["EncryptionInfo", "EncryptedPackage"]);
+
+      const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+      expect(error.reason).toBe("password_protected");
+      expect(error.message).toBe(
+        "The file is password-protected. Remove the password and upload it again.",
+      );
+    });
+
+    it("rejects a truncated file as corrupted", () => {
+      const error = unreadableFileThrownBy(() =>
+        reader.read({ content: xlsx.subarray(0, xlsx.length / 2) }),
+      );
+
+      expect(error.reason).toBe("corrupted");
+      expect(error.message).toBe("The file is damaged and can't be opened as a spreadsheet.");
+      expect(error.cause).toBeInstanceOf(Error);
+    });
+
+    it("rejects a workbook part that isn't a workbook as corrupted", () => {
+      const content = buildZip({ "xl/workbook.xml": strToU8("not a workbook") });
+
+      expect(unreadableFileThrownBy(() => reader.read({ content })).reason).toBe("corrupted");
+    });
+
+    it("rejects a file over the size limit before opening it", () => {
+      const content = new Uint8Array(WORKBOOK_LIMITS.maxFileBytes + 1);
+      content.set(xlsx.subarray(0, 4));
+
+      const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+      expect(error.reason).toBe("too_large");
+      expect(error.message).toBe("The file is 10.1 MB; the limit is 10 MB.");
+    });
+
+    it("rejects a file that expands past the limit once opened", () => {
+      const content = buildZip({
+        "xl/workbook.xml": strToU8("<workbook/>"),
+        "xl/worksheets/sheet1.xml": new Uint8Array(WORKBOOK_LIMITS.maxUncompressedBytes + 1),
+      });
+
+      const error = unreadableFileThrownBy(() => reader.read({ content }));
+
+      expect(error.reason).toBe("too_large");
+      expect(error.message).toBe("The spreadsheet takes 50.1 MB once opened; the limit is 50 MB.");
+    });
+  });
+});

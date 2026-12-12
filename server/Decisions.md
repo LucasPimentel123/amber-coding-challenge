@@ -141,3 +141,75 @@ One `BEGIN`, one `set_config` statement and one `COMMIT` per brand-scoped reposi
 equality on the first column of the `(brand_id, ...)` indexes. `drizzle-kit push` (0.31) can't manage
 the policy expressions, so `push.ts` creates the role, grants it, and applies the expressions after
 the push.
+
+## 004: Quotation extraction (the LLM extracts, the code verifies against the cells)
+
+**Status:** V2. Decided during planning, before the implementation.
+
+### Context
+
+A supplier quotation arrives as an XLSX file with no fixed layout. The four sample files show how much
+it varies:
+
+- Scenarios are expressed in three ways: stacked blocks in the same table (`quotation_1`), one price
+  column per quantity (`quotation_2`) and one worksheet per scenario (`quotation_3`).
+- Labels come in other languages (`quotation_4` is in Chinese), and its unit price and quantity headers
+  are swapped in relation to the data under them.
+- Some values have no cell of their own: the quantity inside a header (`Unit FOB Price - Qty 1000`),
+  the supplier inside a sentence (`Factory Name: Prestige Manufacturing Co., Ltd.`).
+- Each file has 20 to 25 items in one or two scenarios.
+
+Two facts weigh on the choice. The challenge is tested with a spreadsheet of a different layout that we
+don't have. And the extracted numbers become the baseline of the negotiation and, later, a purchase
+order, so a number the file doesn't contain must not get in.
+
+### Decision
+
+Extraction runs in three steps:
+
+1. **Workbook reading (code).** The file becomes a faithful copy of the spreadsheet: every worksheet
+   and what each cell holds (value, merged ranges, cached formula results, number formats). Nothing is
+   interpreted. A file that can't be read is rejected here, before any LLM call.
+2. **Extraction (LLM).** The LLM receives that copy and returns the whole quotation (supplier,
+   commercial terms, scenarios and lines), and every value comes with the cell it was taken from.
+3. **Verification (code).** A domain rule checks every value against the cell it points to. A value
+   that doesn't match its cell, or a row of the table that the extraction skipped, is reported as an
+   issue of the quotation instead of being trusted.
+
+This is "AI proposes, the domain decides" (002) applied to extraction: the LLM is free to understand
+any layout, and the code proves each number against the source. The cell reference also gives every
+extracted value its origin in the file.
+
+Verification proves that a number is in the file, not that it is the right field. If the LLM takes the
+price for the quantity, the number still matches its cell. Those errors are caught by the inconsistency
+rules (a fractional quantity, quantity times price different from the total), not by this step.
+
+### Alternatives considered
+
+- **Layout map: the LLM describes the layout, the code copies the values.** The LLM would answer a
+  fixed set of questions (header row, which column is what, how scenarios are expressed) and the code
+  would read the cells. Time and cost stay constant with the size of the file, no row can be skipped,
+  and the LLM never transcribes a number. But it only handles layouts that fit the shapes we would
+  predict from four files. A size matrix (one quantity column per size), price tiers in a separate
+  table or two tables side by side would either fail or be forced into the nearest shape and produce
+  wrong data that looks right. That is the scenario the challenge tests.
+- **Sending the file to the LLM without reading it ourselves.** Something converts the XLSX to text
+  anyway. Leaving it to a generic conversion means not knowing what the model saw (a second worksheet,
+  merged cells and dates can be lost), and there would be no cells to verify against.
+- **Heuristics only, no LLM.** A dictionary of header names can't cover other languages or a layout it
+  has never seen.
+
+### Cost
+
+- Time and cost grow with the number of lines, and a very large file can exceed the output limit of
+  the model. Not measured yet on the sample files.
+- The LLM can skip a row, so verification needs a completeness check on top of the value check.
+- Extracting the same file twice can differ in a line, since the LLM writes the whole quotation.
+- For values without a cell of their own, the check is looser: the value appears in the text of the
+  cell.
+
+### When to revisit
+
+Revisit if quotations reach hundreds of lines, or if the extraction time becomes a problem for the
+upload. The layout map can then take over the table of lines, where it is strongest, while the
+workbook reading and the verification stay as they are.

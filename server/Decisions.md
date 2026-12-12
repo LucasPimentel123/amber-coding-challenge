@@ -259,8 +259,7 @@ the limits before parsing (about 170,000 cells) takes about 0.5 s and 230 MB, an
 the cell limit. Without the 5 MB limit, a 5 MB file with 1.5 million cells took 3.6 s and 1.1 GB.
 
 The reader stays behind the `WorkbookReader` interface, and `WorkbookIntakeService` is the single
-entry point that reads and checks a file. Whether the LLM extraction runs within the upload request or
-in the background is a separate decision (#24).
+entry point that reads and checks a file. Decision 006 covers background extraction and retries.
 
 ### Cost
 
@@ -278,3 +277,25 @@ Before this runs for real customers or with real supplier files. The move follow
 place: the file goes to storage behind an abstraction, `WorkbookIntakeService` becomes a step of a
 durable workflow (Inngest at Amber) run in an isolated job, and a scan runs before it. The domain
 (the cell grid, the extraction rules and the verification) doesn't change.
+
+## 006. Quotation uploads and retries
+
+The [extraction trials](tests/evals/modules/quotations/README.md) took 39–76 seconds on the four
+sample files with the default model. The API commits the original XLSX and returns the quotation
+ID with HTTP 202 while extraction runs. Clients can poll the detail endpoint or reopen it later.
+
+Postgres computes SHA-256 from the uploaded bytes and enforces uniqueness within each brand.
+Uploading identical bytes, even under a different filename, returns the original record and name.
+Processing records return 202. Completed and failed records return 200. Saving a workbook again
+can change its bytes and create a new quotation.
+
+Only `POST /api/brands/:brandSlug/quotations/:quotationId/retry` restarts a failed extraction.
+It clears the failure and switches the existing record to processing in one conditional update.
+The winner returns 202 and schedules the stored file. Other states return 409. Records outside
+the active brand return 404.
+
+A single Bun process handles one extraction at a time. Only identifiers wait in memory. On startup,
+the API queues pending records for each brand before accepting uploads. The model call runs outside
+a transaction. Verified fields, issues, scenarios, lines and the final status commit together.
+An interruption after a model call can repeat that call on restart. Multiple API instances would
+need a shared job claim before running extraction.

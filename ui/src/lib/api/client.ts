@@ -11,6 +11,8 @@ export const api = hc<AppType>("/").api;
 
 const ERROR_CODES = {
   invalid_request: "invalid_request",
+  conflict: "conflict",
+  payload_too_large: "payload_too_large",
   not_found: "not_found",
   not_implemented: "not_implemented",
   unreadable_file: "unreadable_file",

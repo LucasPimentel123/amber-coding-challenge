@@ -9,6 +9,7 @@ import {
   buildZip,
   number,
   text,
+  withNamespacePrefix,
   type XlsxCell,
   type XlsxWorkbook,
 } from "../../../../__factories__/xlsx.factories";
@@ -226,6 +227,103 @@ describe("XlsxWorkbookReader", () => {
           formula: { kind: "normal", text: "SUM(E9:E31)" },
         }),
       ).toMatchObject({ kind: "missing", value: null, formula: "SUM(E9:E31)" });
+    });
+  });
+
+  describe("numbers as written in the file", () => {
+    const token = (value: string): XlsxCell => ({ ref: "B3", kind: "numericToken", token: value });
+
+    it.each(["12x", "abc", "1,5", "12 34", "NaN", "Infinity", "0x1A"])(
+      "rejects the numeric cell %j as corrupted, naming the cell",
+      (value) => {
+        const error = unreadableFileThrownBy(() => readCell(token(value)));
+
+        expect(error.reason).toBe("corrupted");
+        expect(error.message).toBe(
+          `The file is damaged and can't be opened as a spreadsheet: cell Quote!B3 holds "${value}", which is not a number.`,
+        );
+      },
+    );
+
+    it("names the worksheet the malformed number is in", () => {
+      const content = buildXlsx({
+        sheets: [
+          { name: "Quote 1", cells: [number("B3", 45)] },
+          { name: "R&D <2>", cells: [number("A1", 1), token("12x")] },
+        ],
+      });
+
+      expect(unreadableFileThrownBy(() => reader.read({ content })).message).toContain(
+        'cell R&D <2>!B3 holds "12x"',
+      );
+    });
+
+    it("shortens a long malformed value in the message", () => {
+      expect(
+        unreadableFileThrownBy(() => readCell(token(`12${"x".repeat(40)}`))).message,
+      ).toContain(`holds "12${"x".repeat(18)}…"`);
+    });
+
+    it.each([
+      { written: "42750", value: 42750 },
+      { written: "8.4499999999999993", value: 8.45 },
+      { written: "1E-3", value: 0.001 },
+      { written: "2.5e+3", value: 2500 },
+      { written: "-0", value: -0 },
+      { written: ".5", value: 0.5 },
+      { written: "+3", value: 3 },
+      { written: " 12 ", value: 12 },
+    ])("reads the number $written as Excel and other tools write it", ({ written, value }) => {
+      expect(readCell(token(written))).toMatchObject({ kind: "number", value });
+    });
+
+    it("reads an empty cached result, as openpyxl writes it, as a missing formula result", () => {
+      expect(
+        readCell({
+          ref: "E32",
+          kind: "numericToken",
+          token: "",
+          formula: { kind: "normal", text: "SUM(E9:E31)" },
+        }),
+      ).toMatchObject({ kind: "missing", formula: "SUM(E9:E31)" });
+    });
+
+    it("doesn't check cells whose value isn't a number", () => {
+      const worksheet = readSheet([
+        text("A1", "12x"),
+        { ref: "A2", kind: "inlineString", text: "12x" },
+        { ref: "A3", kind: "formulaString", value: "12x", formula: { kind: "normal", text: "A1" } },
+        { ref: "A4", kind: "error", value: "#N/A" },
+        { ref: "A5", kind: "boolean", value: true },
+      ]);
+
+      expect(worksheet.cells.map(({ kind }) => kind)).toEqual([
+        "string",
+        "string",
+        "string",
+        "error",
+        "boolean",
+      ]);
+    });
+
+    it("rejects a number too large to hold as corrupted", () => {
+      const error = unreadableFileThrownBy(() => readCell(token("1e999")));
+
+      expect(error.reason).toBe("corrupted");
+      expect(error.message).toContain("cell Quote!B3 holds a number out of range");
+    });
+
+    it("reads and checks a workbook written with a namespace prefix", () => {
+      const valid = buildXlsx({ sheets: [{ name: "Quote", cells: [number("A1", 45)] }] });
+      const malformed = buildXlsx({ sheets: [{ name: "Quote", cells: [token("12x")] }] });
+
+      expect(
+        reader.read({ content: withNamespacePrefix(valid, "x") }).worksheets[0]?.cells,
+      ).toMatchObject([{ address: "A1", value: 45 }]);
+      expect(
+        unreadableFileThrownBy(() => reader.read({ content: withNamespacePrefix(malformed, "x") }))
+          .reason,
+      ).toBe("corrupted");
     });
   });
 

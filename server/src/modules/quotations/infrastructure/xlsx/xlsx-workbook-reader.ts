@@ -5,15 +5,24 @@ import type { WorkbookReader } from "../../domain/services/workbook-reader.servi
 import type { Workbook } from "../../domain/types/workbook";
 import { corruptedFileError } from "./corrupted-file";
 import { toWorkbook } from "./sheetjs-workbook.mapper";
-import { detectContainer, isEncryptedPackage, readZipIndex, type ZipIndex } from "./xlsx-container";
+import { findMalformedNumber } from "./malformed-number";
+import {
+  detectContainer,
+  isEncryptedPackage,
+  readTextParts,
+  readZipIndex,
+  type ZipIndex,
+} from "./xlsx-container";
+import { type TextParts, WORKBOOK_PART, worksheetParts } from "./xlsx-package";
 
-const WORKBOOK_PART = "xl/workbook.xml";
+const MAX_TOKEN_IN_MESSAGE = 20;
 const SAVE_AS_XLSX = "Save it as an Excel Workbook (.xlsx) and upload it again.";
 
 export default class XlsxWorkbookReader implements WorkbookReader {
   read({ content }: { content: Uint8Array }): Workbook {
     assertWithinFileSize(content);
     assertIsXlsxPackage(content);
+    assertNumbersAreWellFormed(textPartsOf(content));
     return toWorkbook(parseSpreadsheet(content));
   }
 }
@@ -73,6 +82,32 @@ function assertIsWorkbookZip({ entryNames, uncompressedBytes, xmlBytes }: ZipInd
       message: `The spreadsheet's sheets and text take ${formatMegabytes(xmlBytes)} once opened; the limit is ${formatMegabytes(WORKBOOK_LIMITS.maxXmlBytes)}.`,
     });
   }
+}
+
+function textPartsOf(content: Uint8Array): TextParts {
+  try {
+    return readTextParts(content);
+  } catch (cause) {
+    throw corruptedFileError({ cause });
+  }
+}
+
+function assertNumbersAreWellFormed(parts: TextParts): void {
+  for (const { name, path } of worksheetParts(parts)) {
+    const xml = parts.get(path);
+    const malformed = xml ? findMalformedNumber({ worksheet: name, xml }) : null;
+    if (!malformed) continue;
+    const cell = malformed.address
+      ? `cell ${malformed.worksheet}!${malformed.address}`
+      : `a cell of worksheet "${malformed.worksheet}"`;
+    throw corruptedFileError({
+      detail: `${cell} holds "${shorten(malformed.token)}", which is not a number`,
+    });
+  }
+}
+
+function shorten(token: string): string {
+  return token.length > MAX_TOKEN_IN_MESSAGE ? `${token.slice(0, MAX_TOKEN_IN_MESSAGE)}…` : token;
 }
 
 function compoundFileError(content: Uint8Array): UnreadableFileException {

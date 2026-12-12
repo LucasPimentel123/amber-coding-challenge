@@ -1,4 +1,4 @@
-import { unzipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import * as XLSX from "xlsx";
 
 export type FileContainer = "zip" | "compound" | "unknown";
@@ -42,6 +42,11 @@ export function readZipIndex(content: Uint8Array): ZipIndex {
     },
   });
   return { entryNames, uncompressedBytes, xmlBytes };
+}
+
+export function readTextParts(content: Uint8Array): Map<string, string> {
+  const parts = unzipSync(content, { filter: (entry) => !BINARY_PART.test(entry.name) });
+  return new Map(Object.entries(parts).map(([name, bytes]) => [name, strFromU8(bytes)]));
 }
 
 function startsWith({ content, signature }: { content: Uint8Array; signature: number[] }): boolean {

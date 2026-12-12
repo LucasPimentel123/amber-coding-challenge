@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import * as XLSX from "xlsx";
 import { parseCellAddress } from "../../../src/modules/quotations/domain/rules/cell-address";
 
@@ -6,6 +6,7 @@ export type XlsxCell =
   | { ref: string; kind: "sharedString"; text: string | string[]; numberFormat?: string }
   | { ref: string; kind: "inlineString"; text: string }
   | { ref: string; kind: "number"; value: number; numberFormat?: string; formula?: XlsxFormula }
+  | { ref: string; kind: "numericToken"; token: string; formula?: XlsxFormula }
   | { ref: string; kind: "boolean"; value: boolean }
   | { ref: string; kind: "error"; value: string; formula?: XlsxFormula }
   | { ref: string; kind: "formulaString"; value: string; formula: XlsxFormula }
@@ -74,6 +75,31 @@ export function buildXlsx(workbook: XlsxWorkbook): Uint8Array {
     ...Object.fromEntries(Object.entries(files).map(([path, xml]) => [path, strToU8(xml)])),
     ...workbook.extraParts,
   });
+}
+
+export function rewriteParts(
+  content: Uint8Array,
+  rewrite: (part: { path: string; xml: string }) => string,
+): Uint8Array {
+  const parts = unzipSync(content);
+  return zipSync(
+    Object.fromEntries(
+      Object.entries(parts).map(([path, bytes]) => [
+        path,
+        path.endsWith(".xml") ? strToU8(rewrite({ path, xml: strFromU8(bytes) })) : bytes,
+      ]),
+    ),
+  );
+}
+
+export function withNamespacePrefix(content: Uint8Array, prefix: string): Uint8Array {
+  return rewriteParts(content, ({ path, xml }) =>
+    path === "xl/workbook.xml" || path.startsWith("xl/worksheets/")
+      ? xml
+          .replace(/<(\/?)(?![?!])([A-Za-z][\w.-]*)(?=[\s>/])/g, `<$1${prefix}:$2`)
+          .replace(`xmlns="${MAIN_NAMESPACE}"`, `xmlns:${prefix}="${MAIN_NAMESPACE}"`)
+      : xml,
+  );
 }
 
 export function buildZip(files: Record<string, Uint8Array>): Uint8Array {
@@ -269,6 +295,8 @@ function cellXml({
       return `${open("inlineStr")}<is><t>${escapeXml(cell.text)}</t></is></c>`;
     case "number":
       return `${open()}${formulaXml(cell.formula)}<v>${cell.value}</v></c>`;
+    case "numericToken":
+      return `${open()}${formulaXml(cell.formula)}<v>${escapeXml(cell.token)}</v></c>`;
     case "boolean":
       return `${open("b")}<v>${cell.value ? 1 : 0}</v></c>`;
     case "error":

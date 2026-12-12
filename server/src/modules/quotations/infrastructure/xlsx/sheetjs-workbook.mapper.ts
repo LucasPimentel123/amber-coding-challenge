@@ -185,6 +185,9 @@ function stringIn({ value, where }: CellObjectValue): string {
 
 function numberIn({ value, where }: CellObjectValue): number {
   if (typeof value !== "number") throw unexpectedValue({ expected: "number", value, where });
+  if (!Number.isFinite(value)) {
+    throw corruptedFileError({ detail: `cell ${where} holds a number out of range (${value})` });
+  }
   return value;
 }
 

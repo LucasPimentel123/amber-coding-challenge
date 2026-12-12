@@ -249,8 +249,8 @@ checked before SheetJS opens the file, from the index of the ZIP and without inf
 | Parts SheetJS parses (all but images and `.bin`), uncompressed | 5 MB | Bounds the cells parsed: 10,000 cells take about 1.2 MB in the densest sample file. |
 | Cells with data, after reading | 10,000 | Bounds what the LLM receives. |
 
-Measured on the reader: 10,000 cells take about 50 ms and 40 MB. The most expensive file that passes
-the limits before parsing (about 170,000 cells) takes about 0.3 s and 210 MB, and is then rejected by
+Measured on the reader: 10,000 cells take about 50 ms and 60 MB. The most expensive file that passes
+the limits before parsing (about 170,000 cells) takes about 0.5 s and 230 MB, and is then rejected by
 the cell limit. Without the 5 MB limit, a 5 MB file with 1.5 million cells took 3.6 s and 1.1 GB.
 
 The reader stays behind the `WorkbookReader` interface, and `WorkbookIntakeService` is the single
@@ -260,7 +260,7 @@ in the background is a separate decision (#24).
 ### Cost
 
 - The parsing is synchronous: while a file is read, the API answers no other request, for up to about
-  0.3 s.
+  0.5 s.
 - A flaw in SheetJS would run in the API process, which has the database credentials. SheetJS is pinned
   to 0.20.3 from its CDN, since the npm package stopped at 0.18.5, which has known vulnerabilities.
 - The sizes are the ones the ZIP declares for each part. A file crafted to understate them gets past

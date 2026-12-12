@@ -30,6 +30,7 @@ export function reviewedScenario(scenario: StoredScenario): ReviewedScenario {
     paymentTerms: scenario.reviewedPaymentTerms ?? scenario.paymentTerms,
     leadTime: scenario.reviewedLeadTime ?? scenario.leadTime,
     quotedTotal: scenario.quotedTotal,
+    fileIssues: scenario.issues,
     lines: scenario.lines.map(reviewedLine),
   };
 }
@@ -43,6 +44,9 @@ function reviewedLine(line: StoredLine): ReviewedLine {
     productSku: line.matchedVariant?.sku ?? null,
     quantity: line.reviewedQuantity ?? line.quantity,
     unitPrice: line.reviewedUnitPrice ?? line.unitPrice,
-    discountPercent: line.discountPercent,
+    discountPercent: line.reviewedDiscountPercent ?? line.discountPercent,
+    discountRejected:
+      line.reviewedDiscountPercent === null &&
+      line.issues.some((issue) => issue.field === "discountPercent"),
   };
 }

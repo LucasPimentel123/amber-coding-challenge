@@ -55,6 +55,11 @@ export const lineRevisionRequest = z
       .refine((price) => Number(price) > 0, "Expected a price above zero")
       .nullable()
       .optional(),
+    discountPercent: z
+      .string()
+      .regex(/^\d{1,2}(?:\.\d{1,4})?$/, "Expected a discount from 0 to below 100 percent")
+      .nullable()
+      .optional(),
   })
   .refine(hasChanges, "Expected at least one change");
 

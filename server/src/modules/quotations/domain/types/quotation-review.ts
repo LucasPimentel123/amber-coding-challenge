@@ -5,6 +5,7 @@ export const REVIEW_BLOCKER_CODES = [
   "invalid_quantity",
   "missing_unit_price",
   "invalid_unit_price",
+  "invalid_discount",
   "missing_currency",
 ] as const;
 
@@ -14,6 +15,8 @@ export const REVIEW_WARNING_CODES = [
   "missing_payment_terms",
   "missing_lead_time",
   "total_mismatch",
+  "possible_skipped_row",
+  "missing_scenario_item",
 ] as const;
 
 export type ReviewBlockerCode = (typeof REVIEW_BLOCKER_CODES)[number];
@@ -41,6 +44,7 @@ export interface ReviewedLine {
   quantity: string | null;
   unitPrice: string | null;
   discountPercent: string | null;
+  discountRejected: boolean;
 }
 
 export interface ReviewedScenario {
@@ -48,6 +52,7 @@ export interface ReviewedScenario {
   paymentTerms: string | null;
   leadTime: string | null;
   quotedTotal: string | null;
+  fileIssues: { code: string; message: string }[];
   lines: ReviewedLine[];
 }
 

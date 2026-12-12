@@ -34,6 +34,13 @@ const summary = {
   createdAt: quotes.createdAt,
 };
 
+const listedSummary = {
+  ...summary,
+  supplierName: sql<
+    string | null
+  >`coalesce(${quotes.reviewedSupplierName}, ${quotes.supplierName})`.as("supplier_name"),
+};
+
 function byId({ brandId, id }: QuotationKey) {
   return and(eq(quotes.brandId, brandId), eq(quotes.id, id));
 }
@@ -150,7 +157,7 @@ export default class DrizzleQuotationRepository implements QuotationRepository {
         const filter = eq(quotes.brandId, brandId);
         const [{ total }] = await tx.select({ total: count() }).from(quotes).where(filter);
         const data = await tx
-          .select(summary)
+          .select(listedSummary)
           .from(quotes)
           .where(filter)
           .orderBy(desc(quotes.createdAt), desc(quotes.id))
@@ -283,6 +290,7 @@ async function reviseLine({
       productVariantId: await resolveVariant({ tx, brandId: key.brandId, changes }),
       reviewedQuantity: changes.quantity,
       reviewedUnitPrice: changes.unitPrice,
+      reviewedDiscountPercent: changes.discountPercent,
     })
     .where(
       and(
@@ -457,6 +465,7 @@ const lineFields = {
   quotedTotal: quoteLines.quotedTotal,
   reviewedQuantity: quoteLines.reviewedQuantity,
   reviewedUnitPrice: quoteLines.reviewedUnitPrice,
+  reviewedDiscountPercent: quoteLines.reviewedDiscountPercent,
   issues: quoteLines.issues,
   sourceCells: quoteLines.sourceCells,
 };

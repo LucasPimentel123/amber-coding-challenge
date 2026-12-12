@@ -51,6 +51,7 @@ export type StoredLine = Positioned &
   VerifiedLine & {
     reviewedQuantity: string | null;
     reviewedUnitPrice: string | null;
+    reviewedDiscountPercent: string | null;
     matchedVariant: ProductVariant | null;
   };
 

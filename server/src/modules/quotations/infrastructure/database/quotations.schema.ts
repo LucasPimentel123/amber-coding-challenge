@@ -140,6 +140,7 @@ export const quoteLines = pgTable(
     ...extractionMetadata<keyof typeof lineFields>(),
     reviewedQuantity: numeric(),
     reviewedUnitPrice: numeric(),
+    reviewedDiscountPercent: numeric(),
     ...timestamps,
   },
   (t) => [

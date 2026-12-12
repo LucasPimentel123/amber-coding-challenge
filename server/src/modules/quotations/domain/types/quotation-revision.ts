@@ -2,6 +2,7 @@ export interface LineChanges {
   productVariantId?: string | null;
   quantity?: string | null;
   unitPrice?: string | null;
+  discountPercent?: string | null;
 }
 
 export interface ScenarioChanges {

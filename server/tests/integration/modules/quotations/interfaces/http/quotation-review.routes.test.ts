@@ -102,6 +102,8 @@ it("resolves a scenario's blockers with the buyer's corrections and confirms it 
 
   expect(named.status).toBe(200);
   expect(named.data).toMatchObject({ supplierName: null, reviewedSupplierName: "Acme Textiles" });
+  const listed = await request(path.slice(0, path.lastIndexOf("/")));
+  expect(listed.data[0].supplierName).toBe("Acme Textiles");
   const reviewed = scenarioOf(named, scenario.id);
   expect(reviewed.reviewedCurrency).toBe("USD");
   expect(reviewed.lines[0]).toMatchObject({
@@ -193,6 +195,43 @@ it("never links or edits another brand's products, quotes or lines", async () =>
   const { data } = await request(solenne.path);
   expect(data.confirmedScenarioId).toBeNull();
   expect(data.scenarios[0].lines[0]).toMatchObject({ matchedVariant: null, reviewedQuantity: null });
+});
+
+it("blocks a discount the file check rejected until the buyer corrects it", async () => {
+  const { brand, path, other, black } = await setup();
+  const line = await createQuoteLine({
+    brandId: brand.id,
+    scenarioId: other.id,
+    position: 2,
+    productVariantId: black.id,
+    quotedSku: black.sku,
+    quantity: "2",
+    unitPrice: "50",
+    issues: [
+      {
+        code: "source_value_mismatch",
+        field: "discountPercent",
+        message: "The discount does not match its source cell.",
+        cells: [],
+      },
+    ],
+  });
+  const blockers = (body: Parameters<typeof scenarioOf>[0]) =>
+    scenarioOf(body, other.id).review.blockers.map(({ code }) => code);
+
+  expect(blockers(await request(path))).toEqual(["invalid_discount"]);
+  const corrected = await request(`${path}/lines/${line.id}`, {
+    method: "PATCH",
+    body: { discountPercent: "10" },
+  });
+  const outOfRange = await request(`${path}/lines/${line.id}`, {
+    method: "PATCH",
+    body: { discountPercent: "120" },
+  });
+
+  expect(blockers(corrected)).toEqual([]);
+  expect(scenarioOf(corrected, other.id).review.total).toBe("120.00");
+  expect(outOfRange.status).toBe(400);
 });
 
 it("rejects corrections that aren't valid commercial values", async () => {

@@ -18,6 +18,7 @@ function line(overrides: Partial<ReviewedLine> = {}): ReviewedLine {
     quantity: "350",
     unitPrice: "78.50",
     discountPercent: null,
+    discountRejected: false,
     ...overrides,
   };
 }
@@ -28,6 +29,7 @@ function scenario(overrides: Partial<ReviewedScenario> = {}): ReviewedScenario {
     paymentTerms: "40/60",
     leadTime: "60 days",
     quotedTotal: null,
+    fileIssues: [],
     lines: [line()],
     ...overrides,
   };
@@ -97,10 +99,49 @@ describe("reviewScenario", () => {
     expect(review.blockers[1].message).toBe("ABC007-SRD-XS is already on line 1");
   });
 
-  it("warns about missing context and a file total that no longer matches", () => {
+  it("blocks a discount the file check rejected or outside 0 to below 100 percent", () => {
+    const review = reviewScenario({
+      quotation,
+      scenario: scenario({
+        lines: [
+          line({ id: "rejected", discountRejected: true }),
+          line({ id: "over", productVariantId: "v-over", discountPercent: "120" }),
+          line({ id: "negative", productVariantId: "v-neg", discountPercent: "-5" }),
+          line({ id: "full", productVariantId: "v-full", discountPercent: "100" }),
+          line({ id: "missing", productVariantId: "v-missing", discountPercent: null }),
+        ],
+      }),
+    });
+
+    expect(codes(review.blockers)).toEqual([
+      ["invalid_discount", "rejected"],
+      ["invalid_discount", "over"],
+      ["invalid_discount", "negative"],
+      ["invalid_discount", "full"],
+    ]);
+    expect(review.lineTotals).toEqual({
+      rejected: null,
+      over: null,
+      negative: null,
+      full: null,
+      missing: "27475.00",
+    });
+    expect(review.total).toBeNull();
+  });
+
+  it("warns about missing context, possibly missing items and a file total that differs", () => {
     const review = reviewScenario({
       quotation: { supplierName: null, quotedOn: null },
-      scenario: scenario({ paymentTerms: null, leadTime: null, quotedTotal: "27000" }),
+      scenario: scenario({
+        paymentTerms: null,
+        leadTime: null,
+        quotedTotal: "27000",
+        fileIssues: [
+          { code: "possible_skipped_row", message: "Row 14 may contain a quoted item." },
+          { code: "missing_scenario_item", message: 'SKU "X-1" is missing in this scenario.' },
+          { code: "total_mismatch", message: "Quoted total differs." },
+        ],
+      }),
     });
 
     expect(review.blockers).toEqual([]);
@@ -109,9 +150,12 @@ describe("reviewScenario", () => {
       ["missing_quote_date", null],
       ["missing_payment_terms", null],
       ["missing_lead_time", null],
+      ["possible_skipped_row", null],
+      ["missing_scenario_item", null],
       ["total_mismatch", null],
     ]);
-    expect(review.warnings[4].message).toBe(
+    expect(review.warnings[4].message).toBe("Row 14 may contain a quoted item.");
+    expect(review.warnings[6].message).toBe(
       "File total 27000.00 differs from the reviewed total 27475.00",
     );
   });

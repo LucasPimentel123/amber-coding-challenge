@@ -11,6 +11,8 @@ import type {
 import { currencyFractionDigits } from "./currency-digits";
 
 const PERCENT_SCALE = 2;
+const MAX_DISCOUNT_PERCENT = 100;
+const FILE_WARNING_CODES = new Set<string>(["possible_skipped_row", "missing_scenario_item"]);
 
 type Blocker = ReviewItem<ReviewBlockerCode>;
 type Warning = ReviewItem<ReviewWarningCode>;
@@ -37,6 +39,7 @@ export function reviewScenario({
     warnings: [
       ...quotationWarnings(quotation),
       ...termWarnings(scenario),
+      ...fileWarnings(scenario),
       ...totalWarnings({ scenario, total: reviewedTotal, digits }),
     ],
     total: reviewedTotal,
@@ -79,6 +82,12 @@ function lineBlockers(lines: ReviewedLine[]): Blocker[] {
     } else if (!isPositive(line.unitPrice)) {
       blocker("invalid_unit_price", `Unit price for ${label} must be above zero`);
     }
+    if (!hasValidDiscount(line)) {
+      blocker(
+        "invalid_discount",
+        `Discount for ${label} must be from 0 to below ${MAX_DISCOUNT_PERCENT}%`,
+      );
+    }
   }
   return blockers;
 }
@@ -109,6 +118,14 @@ function termWarnings(scenario: ReviewedScenario): Warning[] {
   return warnings;
 }
 
+function fileWarnings(scenario: ReviewedScenario): Warning[] {
+  return scenario.fileIssues
+    .filter((issue): issue is { code: ReviewWarningCode; message: string } =>
+      FILE_WARNING_CODES.has(issue.code),
+    )
+    .map(({ code, message }) => ({ code, message, lineId: null }));
+}
+
 function totalWarnings({
   scenario,
   total,
@@ -133,8 +150,16 @@ function totalWarnings({
 function calculateLineTotal(line: ReviewedLine): BigNumber | null {
   if (line.quantity === null || line.unitPrice === null) return null;
   if (!isPositiveWholeNumber(line.quantity) || !isPositive(line.unitPrice)) return null;
+  if (!hasValidDiscount(line)) return null;
   const discount = new BigNumber(line.discountPercent ?? 0).shiftedBy(-PERCENT_SCALE);
   return new BigNumber(line.quantity).times(line.unitPrice).times(new BigNumber(1).minus(discount));
+}
+
+function hasValidDiscount(line: ReviewedLine) {
+  if (line.discountRejected) return false;
+  if (line.discountPercent === null) return true;
+  const discount = new BigNumber(line.discountPercent);
+  return discount.gte(0) && discount.lt(MAX_DISCOUNT_PERCENT);
 }
 
 function lineLabel(line: ReviewedLine) {

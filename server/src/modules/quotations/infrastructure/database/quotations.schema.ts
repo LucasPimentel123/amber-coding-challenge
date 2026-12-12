@@ -1,4 +1,4 @@
-import { inArray, sql } from "drizzle-orm";
+import { type SQL, inArray, sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   check,
@@ -46,6 +46,7 @@ export const quotes = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     fileName: text().notNull(),
     originalFile: bytea().notNull(),
+    fileHash: bytea().generatedAlwaysAs((): SQL => sql`sha256(${quotes.originalFile})`),
     status: text({ enum: QUOTATION_STATUSES }).notNull().default("processing"),
     extractionError: text(),
     ...quoteFields,
@@ -55,6 +56,7 @@ export const quotes = pgTable(
   (t) => [
     brandForeignKey({ name: "quotes_brand_fk", brandId: t.brandId }),
     unique("quotes_brand_id_id_key").on(t.brandId, t.id),
+    unique("quotes_brand_id_file_hash_key").on(t.brandId, t.fileHash),
     check("quotes_status_check", inArray(t.status, QUOTATION_STATUSES).inlineParams()),
     check(
       "quotes_extraction_error_check",

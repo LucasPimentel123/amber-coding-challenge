@@ -1,4 +1,6 @@
 import type { ErrorHandler, NotFoundHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { ConflictException } from "../../exceptions/conflict.exception";
 import { LlmException, type LlmFailureReason } from "../../exceptions/llm.exception";
 import { NotFoundException } from "../../exceptions/not-found.exception";
 import { NotImplementedException } from "../../exceptions/not-implemented.exception";
@@ -22,6 +24,15 @@ function isLlmUnavailable(reason: LlmFailureReason): boolean {
 }
 
 export const handleError: ErrorHandler = (error, c) => {
+  if (error instanceof HTTPException && error.status === 400) {
+    return c.json(
+      errorResponse({ code: "invalid_request", message: "Malformed request body" }),
+      400,
+    );
+  }
+  if (error instanceof ConflictException) {
+    return c.json(errorResponse({ code: "conflict", message: error.message }), 409);
+  }
   if (error instanceof NotFoundException) {
     return c.json(errorResponse({ code: "not_found", message: error.message }), 404);
   }

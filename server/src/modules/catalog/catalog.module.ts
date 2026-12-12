@@ -17,6 +17,7 @@ export function createCatalogModule() {
   const listProducts = new ListProductsUseCase(productRepository);
 
   return {
+    listBrands,
     brandScope: brandScope(resolveBrand),
     routes: catalogRoutes({ listBrands }),
     brandRoutes: catalogBrandRoutes({ listProducts }),

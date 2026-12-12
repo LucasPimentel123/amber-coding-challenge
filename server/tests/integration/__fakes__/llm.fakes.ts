@@ -19,7 +19,7 @@ export default class FakeLlmService implements LlmService {
     if (this.answers.length === 0) {
       throw new Error(`FakeLlmService has no answer left for "${request.schemaName}"`);
     }
-    const answer = this.answers.shift();
+    const answer = await this.answers.shift();
     if (answer instanceof Error) throw answer;
     const result = request.schema.safeParse(answer);
     if (!result.success) {

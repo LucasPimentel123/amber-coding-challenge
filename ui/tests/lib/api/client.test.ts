@@ -16,6 +16,7 @@ describe("request", () => {
 
   it.each([
     { status: 501, code: "not_implemented", message: "Listing brands is not implemented yet" },
+    { status: 422, code: "unreadable_file", message: "The file is password-protected." },
     { status: 503, code: "llm_unavailable", message: "LLM is unavailable" },
     { status: 502, code: "llm_failed", message: "LLM returned invalid output" },
   ])("preserves the status, code and message for $code", async (response) => {

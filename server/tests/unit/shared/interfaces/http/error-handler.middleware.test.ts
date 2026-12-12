@@ -4,6 +4,10 @@ import { LlmException } from "../../../../../src/shared/exceptions/llm.exception
 import { NotFoundException } from "../../../../../src/shared/exceptions/not-found.exception";
 import { NotImplementedException } from "../../../../../src/shared/exceptions/not-implemented.exception";
 import {
+  UNREADABLE_FILE_REASONS,
+  UnreadableFileException,
+} from "../../../../../src/shared/exceptions/unreadable-file.exception";
+import {
   handleError,
   handleNotFound,
 } from "../../../../../src/shared/interfaces/http/error-handler.middleware";
@@ -56,6 +60,20 @@ describe("handleError", () => {
     expect(response.status).toBe(status);
     expect(await response.json()).toEqual({ error: { code, message: "The LLM could not answer" } });
   });
+
+  it.each(UNREADABLE_FILE_REASONS)(
+    "answers 422 with the reason's message for an unreadable file (%s)",
+    async (reason) => {
+      const response = await appThrowing(
+        new UnreadableFileException({ reason, message: "The file is password-protected." }),
+      ).request("/boom");
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({
+        error: { code: "unreadable_file", message: "The file is password-protected." },
+      });
+    },
+  );
 
   it("answers 500 without leaking the message of an unexpected error", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

@@ -181,7 +181,7 @@ function QuotesResults({
       <EmptyState
         icon={section.icon}
         title="No quotes yet"
-        description="Upload a supplier’s XLSX quotation. Its scenarios, lines and commercial terms are extracted so you can review them."
+        description="Upload a supplier’s XLSX quotation. Its scenarios, products and commercial terms are extracted so you can review them."
       />
     );
   }

@@ -19,6 +19,10 @@ export function formatPercent(value: string) {
   return `${quantityFormat.format(Number(value))}%`;
 }
 
+export function plural(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 export function formatQuotedOn(value: string) {
   return quotedOnFormat.format(new Date(`${value}T00:00:00Z`));
 }

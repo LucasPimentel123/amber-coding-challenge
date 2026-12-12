@@ -111,6 +111,34 @@ describe("Quote review", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows how the other scenario differs from the selected one", async () => {
+    const bulk = aQuoteScenario({
+      id: "5c0f0b2d-0000-4000-8000-000000000003",
+      position: 2,
+      label: "Qty 5000",
+      lines: [
+        aQuoteLine({
+          id: "6a1d1c3e-0000-4000-8000-000000000004",
+          quantity: "5000",
+          unitPrice: "45",
+        }),
+      ],
+      review: aScenarioReview({ total: "225000.00" }),
+    });
+    serveQuotes(aQuoteDetail({ scenarios: [aQuoteScenario(), bulk] }));
+    renderApp(`/valden/quotes/${quote.id}`);
+
+    const review = await drawer();
+    const selected = await review.findByRole("radio", {
+      name: "Qty 1000 1,000 units per product",
+    });
+    expect(selected).toBeChecked();
+    expect(selected).toHaveAccessibleDescription(/Order total USD 49,000\.00 Total units 1,000/);
+    expect(
+      review.getByRole("radio", { name: "Qty 5000 5,000 units per product" }),
+    ).toHaveAccessibleDescription(/vs Qty 1000 .*225,000\.00 ×4\.6 .*5,000 ×5 .*45\.00 −8\.2%/);
+  });
+
   it("flags another scenario's SKUs without an exact match and blocks its confirmation", async () => {
     serveQuotes();
     const { router, user } = renderApp(`/valden/quotes/${quote.id}`);

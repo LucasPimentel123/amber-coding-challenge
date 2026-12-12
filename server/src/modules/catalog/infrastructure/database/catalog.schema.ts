@@ -3,25 +3,17 @@ import {
   index,
   pgTable,
   text,
-  timestamp,
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
 import { brandIsolationPolicy } from "../../../../shared/infrastructure/database/brand-isolation";
+import { timestamps } from "../../../../shared/infrastructure/database/timestamps";
 
 // Two `drizzle-kit push` (0.31) behaviors make it report a false diff on every start:
 // - Auto-generated constraint names keep camelCase keys even with `casing: "snake_case"`, so every
 //   constraint and index here is named explicitly.
 // - Composite keys are read back in table column order, not in declaration order, so `brand_id` is the
 //   first column of every brand-scoped table.
-
-const timestamps = {
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-};
 
 const brandId = () =>
   uuid()

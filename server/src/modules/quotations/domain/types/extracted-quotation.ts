@@ -32,6 +32,7 @@ export const extractedQuotationSchema = z.object({
   scenarios: z.array(scenarioSchema),
 });
 
+export type ExtractedField = z.infer<typeof text>;
 export type ExtractedLine = z.infer<typeof lineSchema>;
 export type ExtractedScenario = z.infer<typeof scenarioSchema>;
 export type ExtractedQuotation = z.infer<typeof extractedQuotationSchema>;

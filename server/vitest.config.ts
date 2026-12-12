@@ -3,6 +3,8 @@ import { toTestDatabaseUrl } from "./tests/integration/setup/test-database.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
 
+const withoutRealLlm = { OPENAI_API_KEY: "" };
+
 export default defineConfig({
   test: {
     projects: [
@@ -10,6 +12,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
+          env: withoutRealLlm,
         },
       },
       {
@@ -19,7 +22,10 @@ export default defineConfig({
           globalSetup: ["tests/integration/setup/global-setup.ts"],
           setupFiles: ["tests/integration/setup/database.ts"],
           fileParallelism: false,
-          env: databaseUrl ? { DATABASE_URL: toTestDatabaseUrl(databaseUrl) } : {},
+          env: {
+            ...withoutRealLlm,
+            ...(databaseUrl ? { DATABASE_URL: toTestDatabaseUrl(databaseUrl) } : {}),
+          },
         },
       },
     ],

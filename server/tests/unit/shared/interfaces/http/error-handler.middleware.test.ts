@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
+import { LlmException } from "../../../../../src/shared/exceptions/llm.exception";
 import { NotFoundException } from "../../../../../src/shared/exceptions/not-found.exception";
 import { NotImplementedException } from "../../../../../src/shared/exceptions/not-implemented.exception";
 import {
@@ -37,6 +38,23 @@ describe("handleError", () => {
     expect(await response.json()).toEqual({
       error: { code: "not_implemented", message: "Listing brands is not implemented yet" },
     });
+  });
+
+  it.each([
+    { reason: "not_configured", status: 503, code: "llm_unavailable" },
+    { reason: "unavailable", status: 503, code: "llm_unavailable" },
+    { reason: "incomplete", status: 502, code: "llm_failed" },
+    { reason: "refused", status: 502, code: "llm_failed" },
+    { reason: "invalid_output", status: 502, code: "llm_failed" },
+  ] as const)("answers $status $code for an LLM failure ($reason)", async ({ reason, status, code }) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await appThrowing(
+      new LlmException({ reason, message: "The LLM could not answer" }),
+    ).request("/boom");
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error: { code, message: "The LLM could not answer" } });
   });
 
   it("answers 500 without leaking the message of an unexpected error", async () => {

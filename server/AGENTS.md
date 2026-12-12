@@ -102,7 +102,9 @@ eligibility: `domain/rules`. It is "first this, then that": a use case. It impor
   fake class that implements the domain interface (`tests/integration/__fakes__/*.fakes.ts`).
   `tests/evals/`: real LLM, outside CI.
 - **Running tests.** Vitest, with the `unit` and `integration` projects in `vitest.config.ts`
-  (`bun run test`, `test:unit`, `test:integration`, `test:watch`). Import `describe`/`it`/`expect`
+  (`bun run test`, `test:unit`, `test:integration`, `test:watch`). The evals have their own config
+  (`vitest.evals.config.ts`, `bun run test:evals`), so `bun run test` never calls a real LLM, and
+  `vitest.config.ts` blanks `OPENAI_API_KEY` for the other projects. Import `describe`/`it`/`expect`
   from `vitest`; there are no globals. Integration tests run one file at a time against the database
   named after `DATABASE_URL` plus `_test`, which the global setup creates and pushes the schema to.
   Every table is truncated before each test, so a test creates its own data with the factories in

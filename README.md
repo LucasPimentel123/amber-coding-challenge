@@ -49,6 +49,13 @@ docker compose exec web bun run test
 Integration tests use a separate `amber_test` database in the same Postgres container. It is created
 and synced on the first run and emptied before each test, so the development data is never touched.
 
+No test calls a real LLM: the key is blanked for the unit and integration tests, which use a fake.
+The evals call OpenAI for real and need `OPENAI_API_KEY` (see Configuration):
+
+```bash
+docker compose exec server bun run test:evals
+```
+
 On every pull request, GitHub Actions runs the server unit tests and the UI tests
 ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
@@ -76,6 +83,10 @@ Every setting has a default. To override one, copy `.env.example` to `.env` and 
 cp .env.example .env
 # e.g. SERVER_HOST_PORT=3001
 ```
+
+Quotation extraction and the negotiation agents call OpenAI (`gpt-6.2-sol` by default). Set
+`OPENAI_API_KEY` in `.env` to use them; without it the rest of the app works and every LLM call answers
+`503`. `LLM_MODEL` and `LLM_REASONING_EFFORT` override the model and its reasoning effort.
 
 ## Stopping
 

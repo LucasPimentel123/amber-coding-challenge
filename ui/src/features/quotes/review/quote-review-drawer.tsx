@@ -5,15 +5,15 @@ import {
   ChevronUp,
   CircleAlert,
   FileSpreadsheet,
-  Link2,
   LoaderCircle,
   SearchX,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
+import { CopyLinkButton } from "@/components/layout/copy-link-button";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -27,8 +27,6 @@ import { ApiError, describeError } from "@/lib/api/client";
 
 const route = getRouteApi("/$brandSlug/quotes/$quotationId");
 const listRoute = getRouteApi("/$brandSlug/quotes");
-
-const COPIED_FEEDBACK_MS = 2_000;
 
 export function QuoteReviewDrawer() {
   const { brandSlug, quotationId } = route.useParams();
@@ -116,29 +114,6 @@ function SiblingLink({ brandSlug, quotationId, label, children }: SiblingLinkPro
       >
         {children}
       </Link>
-    </Button>
-  );
-}
-
-function CopyLinkButton() {
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!copied) {
-      return;
-    }
-    const timer = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  function copy() {
-    void navigator.clipboard.writeText(window.location.href).then(() => setCopied(true));
-  }
-
-  return (
-    <Button variant="ghost" size="sm" onClick={copy}>
-      <Link2 />
-      <span aria-live="polite">{copied ? "Link copied" : "Copy link"}</span>
     </Button>
   );
 }

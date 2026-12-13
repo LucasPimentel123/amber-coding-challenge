@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 
-import { Badge } from "@/components/ui/badge";
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -29,11 +28,6 @@ export function SidebarNav() {
                 <Link to={section.to} params={{ brandSlug }}>
                   <section.icon aria-hidden />
                   <span className="flex-1">{section.label}</span>
-                  {section.comingSoon ? (
-                    <Badge variant="muted" className="px-1.5 text-[11px]">
-                      Soon
-                    </Badge>
-                  ) : null}
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>

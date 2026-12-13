@@ -19,6 +19,7 @@ const badgeVariants = cva(
         muted: "bg-muted text-muted-foreground",
         danger: "bg-destructive-muted text-destructive",
         success: "bg-success-muted text-success",
+        info: "bg-blue-50 text-link",
         warning: "bg-warning-muted text-warning",
         ai: "bg-ai-muted text-ai",
       },

@@ -1,10 +1,13 @@
+import type { PageRequest, Pagination } from "../../../../shared/domain/types/page";
 import type { Supplier } from "../rules/supplier-profiles";
 import type { Outcome } from "../rules/recommendation";
 import type {
   BrandRequest,
   CapacityChange,
+  NegotiationCandidate,
   NegotiationState,
   NegotiationStatus,
+  NegotiationWorkspace,
   PrivateTerms,
   SupplierReply,
 } from "../types/negotiation";
@@ -27,6 +30,10 @@ export type RecordReply = SupplierKey &
 export interface NegotiationRepository {
   start(input: StartNegotiation): Promise<{ id: string; status: NegotiationStatus }>;
   load(key: NegotiationKey): Promise<NegotiationState>;
+  listCandidates(
+    input: PageRequest & { brandId: string },
+  ): Promise<{ data: NegotiationCandidate[]; pagination: Pagination }>;
+  findWorkspace(input: { brandId: string; quotationId: string }): Promise<NegotiationWorkspace>;
   privateTerms(key: SupplierKey): Promise<PrivateTerms>;
   listPending(input: { brandId: string }): Promise<NegotiationKey[]>;
   retry(key: NegotiationKey): Promise<void>;

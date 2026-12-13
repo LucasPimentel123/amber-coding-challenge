@@ -82,3 +82,30 @@ export interface NegotiationState {
   baseline: Basket;
   turns: Turn[];
 }
+
+export interface ConfirmedQuotation {
+  id: string;
+  fileName: string;
+  supplierName: string | null;
+  confirmedAt: Date;
+}
+
+export type NegotiationSummary = Pick<
+  NegotiationState,
+  "id" | "status" | "currentRound" | "maxRounds"
+> & { recommendedOfferId: string | null };
+
+export interface NegotiationCandidate {
+  quotation: ConfirmedQuotation;
+  scenarioId: string;
+  baseline: Pick<Basket, "currency" | "total"> & { lineCount: number; units: number };
+  negotiation: NegotiationSummary | null;
+}
+
+export interface NegotiationWorkspace {
+  quotation: ConfirmedQuotation;
+  scenarioId: string;
+  baseline: Basket;
+  suppliers: Pick<Participant, "supplier" | "qualityRating">[];
+  negotiation: Omit<NegotiationState, "scenarioId" | "baseline" | "suppliers"> | null;
+}

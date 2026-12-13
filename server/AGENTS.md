@@ -135,6 +135,29 @@ These apply to every file, scripts included (`push.ts`, `seed/`).
   `onConflictDoUpdate`), column names are not converted to snake_case. Derive them from the table's
   typed keys, never as hand-written strings.
 
+## Readability and function decomposition
+
+- **Write code that reads top-down.** Use descriptive function calls to show the overall workflow
+  in the main function. Place the implementation details below the code that calls them.
+- **Extract meaningful steps.** When a function coordinates several responsibilities, give each
+  step a descriptive name. Keep orchestration separate from implementation details.
+- **Name business decisions.** Extract complex conditions, filtering rules and state transitions
+  into functions that express their business meaning. For example, `suppliersContactedThisRound()`
+  tells the reader which suppliers count toward the current round.
+- **Keep control flow flat.** Prefer guard clauses, early returns and explicit branches. Avoid
+  nested ternaries, deeply nested conditionals and hard-to-follow boolean expressions.
+- **Make branching explicit.** When handling a finite set of actions or states, prefer a
+  discriminated union and a `switch` statement. Delegate each non-trivial branch to a named function.
+- **Keep functions focused.** Describe each function's purpose in one short sentence. If that
+  requires listing several independent operations, consider splitting the function.
+- **Keep related logic together.** Use private methods for steps specific to a use case and local
+  pure functions for domain rules. Extracting a function alone rarely warrants a new file, class
+  or service.
+- **Avoid unnecessary fragmentation.** Keep straightforward operations inline when extracting
+  them would add indirection without improving readability.
+- **Review readability before finishing.** Read the main function in isolation. Its intent,
+  execution order and possible outcomes should be clear from the names and control flow alone.
+
 ## Adding a feature
 
 Start with the acceptance criteria. Add only the pieces the operation needs. A simple lookup can

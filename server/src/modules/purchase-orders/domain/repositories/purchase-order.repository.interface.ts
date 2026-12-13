@@ -1,3 +1,4 @@
+import type { NegotiationStatus } from "../../../negotiations/domain/types/negotiation";
 import type {
   IssuePurchaseOrder,
   OrderSource,
@@ -6,6 +7,8 @@ import type {
 } from "../types/purchase-order";
 
 interface LockedNegotiation {
+  status: NegotiationStatus;
+  recommendedOfferId: string | null;
   existing: PurchaseOrderReceipt | undefined;
   loadSource(): Promise<OrderSource>;
   save(snapshot: PurchaseOrderSnapshot): Promise<PurchaseOrderReceipt>;

@@ -42,8 +42,9 @@ export default class DrizzlePurchaseOrderRepository implements PurchaseOrderRepo
       brandId: input.brandId,
       work: async (tx) => {
         const issuance = { ...input, tx };
-        await lockNegotiation(issuance);
+        const negotiation = await lockNegotiation(issuance);
         return work({
+          ...negotiation,
           existing: await findExistingOrder(issuance),
           loadSource: () => loadSource(issuance),
           save: (snapshot) => saveOrder({ ...issuance, snapshot }),
@@ -55,11 +56,15 @@ export default class DrizzlePurchaseOrderRepository implements PurchaseOrderRepo
 
 async function lockNegotiation({ tx, brandId, negotiationId }: Issuance) {
   const [record] = await tx
-    .select({ id: negotiations.id })
+    .select({
+      status: negotiations.status,
+      recommendedOfferId: negotiations.recommendedOfferId,
+    })
     .from(negotiations)
     .where(byNegotiation({ brandId, id: negotiationId }))
     .for("update");
   if (!record) throw new NotFoundException("Negotiation not found");
+  return record;
 }
 
 async function findExistingOrder({ tx, brandId, negotiationId }: Issuance) {
@@ -90,17 +95,10 @@ async function loadSource(input: Issuance) {
   };
 }
 
-function lockQuotation({ tx, brandId, offerId, negotiationId }: Issuance) {
+function lockQuotation({ tx, brandId, offerId }: Issuance) {
   return tx
     .select({ supplierName: quotes.supplierName, line: quoteLines, productName: products.name })
     .from(offers)
-    .innerJoin(
-      negotiations,
-      and(
-        byNegotiation({ brandId, id: negotiationId }),
-        eq(negotiations.recommendedOfferId, offers.id),
-      ),
-    )
     .innerJoin(
       quotes,
       and(

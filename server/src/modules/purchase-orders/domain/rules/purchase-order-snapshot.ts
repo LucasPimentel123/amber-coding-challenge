@@ -3,10 +3,24 @@ import {
   assessConstraints,
   compareOffers,
 } from "../../../negotiations/domain/rules/recommendation";
-import type { BasketLine } from "../../../negotiations/domain/types/negotiation";
+import type { BasketLine, NegotiationStatus } from "../../../negotiations/domain/types/negotiation";
 import type { OrderSource, PurchaseOrderSnapshot } from "../types/purchase-order";
 
 type ConfirmedOffer = OrderSource & { offerId: string };
+
+export function requireCurrentWinner({
+  status,
+  recommendedOfferId,
+  offerId,
+}: {
+  status: NegotiationStatus;
+  recommendedOfferId: string | null;
+  offerId: string;
+}) {
+  if (status !== "completed" || recommendedOfferId !== offerId) {
+    throw new ConflictException("Confirm the current winning offer of a completed negotiation.");
+  }
+}
 
 export function purchaseOrderSnapshot(input: ConfirmedOffer): PurchaseOrderSnapshot {
   const { supplierName, lines } = input;
@@ -25,12 +39,9 @@ export function purchaseOrderSnapshot(input: ConfirmedOffer): PurchaseOrderSnaps
 }
 
 function requireEligibleWinner({ negotiation, offerId }: ConfirmedOffer) {
-  const { status, recommendation, turns } = negotiation;
-  if (status !== "completed" || recommendation?.recommendedOfferId !== offerId) {
-    throw new ConflictException("Confirm the current winning offer of a completed negotiation.");
-  }
+  const { recommendation, turns } = negotiation;
   const winner = turns.find((turn) => turn.reply?.offerId === offerId);
-  if (!winner?.reply?.eligible) {
+  if (!recommendation || !winner?.reply?.eligible) {
     throw new ConflictException("The winning offer is no longer available.");
   }
   const [offer] = compareOffers({ ...negotiation, turns: [winner] });

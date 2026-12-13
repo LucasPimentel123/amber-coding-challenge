@@ -162,12 +162,26 @@ it("rejects client terms, a stale winner and another brand's negotiation", async
   const other = await createBrand();
   expect((await issue({ ...confirmation, total: "1" })).status).toBe(400);
   expect((await issue(confirmation, other.slug)).status).toBe(404);
-  expect((await issue({ ...confirmation, offerId: previous.offerId })).status).toBe(409);
+  const staleConfirmation = {
+    status: 409,
+    error: {
+      code: "conflict",
+      message: "Confirm the current winning offer of a completed negotiation.",
+    },
+  };
+  expect(await issue({ ...confirmation, offerId: previous.offerId })).toMatchObject(
+    staleConfirmation,
+  );
   await db
     .update(negotiations)
     .set({ recommendedOfferId: null })
     .where(eq(negotiations.id, confirmation.negotiationId));
-  expect((await issue()).status).toBe(409);
+  expect(await issue()).toMatchObject(staleConfirmation);
+  await db
+    .update(negotiations)
+    .set({ status: "running", completedAt: null, recommendation: null })
+    .where(eq(negotiations.id, confirmation.negotiationId));
+  expect(await issue()).toMatchObject(staleConfirmation);
   await expectNoOrders();
 });
 

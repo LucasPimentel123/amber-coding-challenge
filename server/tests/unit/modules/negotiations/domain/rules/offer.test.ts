@@ -43,6 +43,29 @@ function evaluate(first: number, second: number, capacityPercent = 60) {
 }
 
 describe("supplier offers", () => {
+  it("accepts zero markup but rejects a reduction below the private floor", () => {
+    const proposal = {
+      markupPercent: "-30",
+      leadTimeDays: 25,
+      paymentTerms: "40/60",
+      quantities: baseline.lines.map(({ lineId, quantity }) => ({ lineId, quantity })),
+    };
+    expect(supplierResponse.safeParse({ message: "Our offer", offer: proposal }).success).toBe(
+      false,
+    );
+    expect(assessOffer({ baseline, prices, capacityPercent: 100, proposal })).toHaveProperty(
+      "error",
+    );
+
+    const { offer } = supplierResponse.parse({
+      message: "Our final price",
+      offer: { ...proposal, markupPercent: "0" },
+    });
+    expect(assessOffer({ baseline, prices, capacityPercent: 100, proposal: offer })).toMatchObject({
+      offer: { total: "1100.00", ineligibilityReasons: [] },
+    });
+  });
+
   it("applies a single markup to private prices without rounding a discounted unit twice", () => {
     expect(netPrice({ price: "10.01", discount: "5" })).toBe("9.5095");
     expect(prices[0].floor).toBe("11");

@@ -6,6 +6,7 @@ import {
   supplierResponse,
   UNIT_PRICE_DIGITS,
 } from "../../domain/rules/offer";
+import { BASELINE_SUPPLIER } from "../../domain/rules/supplier-profiles";
 import type { NegotiationState, PrivateTerms, Turn } from "../../domain/types/negotiation";
 import { withCorrection } from "./with-correction";
 
@@ -62,7 +63,7 @@ export default class SupplierAgent {
       capacityPercent: participant.capacityPercent,
       minimumLeadTimeDays: terms.minimumLeadTimeDays,
       minimumPaymentTerms: terms.minimumPaymentTerms,
-      originalOffer: supplier === 1 ? baseline : undefined,
+      originalOffer: supplier === BASELINE_SUPPLIER ? baseline : undefined,
       conversation,
     };
     return withCorrection(async (correction) => {

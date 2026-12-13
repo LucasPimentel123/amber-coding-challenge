@@ -2,6 +2,7 @@ import * as z from "zod";
 import type { LlmService, ToolDefinition } from "../../../../shared/domain/services/llm.service";
 import { LlmException } from "../../../../shared/exceptions/llm.exception";
 import type { BrandDecision } from "../../domain/rules/negotiation-progress";
+import { BASELINE_SUPPLIER, supplierName } from "../../domain/rules/supplier-profiles";
 import type { BrandRequest, NegotiationState, Turn } from "../../domain/types/negotiation";
 import { withCorrection } from "./with-correction";
 
@@ -9,7 +10,8 @@ const instructions = `You negotiate one complete purchase for a brand. Choose on
 Write concise, natural English. Follow the buyer's note. Distinguish mandatory conditions from
 preferences. Ask for explicit commitments on hard deadlines, and weigh trade-offs for preferences.
 Use the confirmed basket, supplier quality ratings, cost, lead time, payment and prior replies.
-Supplier 1 provided the baseline as its round-one offer. Pursue the buyer's priorities first.
+${supplierName({ supplier: BASELINE_SUPPLIER })} provided the baseline as its round-one offer.
+Pursue the buyer's priorities first.
 
 Use the baseline and credible competing offers to identify where each supplier can improve.
 Make specific counterproposals that reflect what you learned. Keep price open for negotiation

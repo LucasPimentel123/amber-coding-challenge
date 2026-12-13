@@ -81,15 +81,44 @@ async function setup(answers: unknown[]) {
     return { status: response.status, ...(await response.json()) };
   };
   const input = { scenarioId, buyerInstructions: note };
-  const start = () =>
+  const start = ({ buyerInstructions }: { buyerInstructions?: string } = input) =>
     request(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(input),
+      body: JSON.stringify({ scenarioId, buyerInstructions }),
     });
   const repository = new DrizzleNegotiationRepository(new BrandScopedDatabase(db));
   return { ...server, start, path, request, llm, repository, key: { brandId, ...input } };
 }
+
+it("treats a whitespace-only note as omitted on the first request and subsequent starts", async () => {
+  const { start, drained, path, request, llm } = await setup([...rounds([2, 3, 1, 2, 3]), finish]);
+  const first = await start({ buyerInstructions: "  \n\t " });
+  await drained();
+  expect(first.status).toBe(202);
+  const { data } = await request(path + "/" + first.data.id);
+  expect(data).toMatchObject({ status: "completed", buyerInstructions: null });
+  expect(llm.toolRequests[0].user).toBeNull();
+  expect(await start({})).toMatchObject({ status: 200, data: { id: first.data.id } });
+  expect((await start()).status).toBe(409);
+});
+
+it("limits the trimmed buyer note to 2,000 characters", async () => {
+  const { start, drained, llm } = await setup([...rounds([2, 3, 1, 2, 3]), finish]);
+  const buyerInstructions = "a".repeat(2_000);
+  const tooLong = await start({ buyerInstructions: buyerInstructions + "b" });
+  await drained();
+  expect(tooLong).toMatchObject({ status: 400, error: { code: "invalid_request" } });
+  expect(llm.toolRequests).toHaveLength(0);
+  const accepted = await start({ buyerInstructions: `  ${buyerInstructions}  ` });
+  await drained();
+  expect(accepted.status).toBe(202);
+  expect(llm.toolRequests[0].user).toBe(buyerInstructions);
+  expect(await start({ buyerInstructions })).toMatchObject({
+    status: 200,
+    data: { id: accepted.data.id },
+  });
+});
 
 it("negotiates in the chosen order and keeps each conversation and private profile isolated", async () => {
   const order = [3, 2, 1, 3, 2];
@@ -174,6 +203,32 @@ it("rejects early finish and duplicate contacts, then completes a full third rou
   expect(llm.requests).toHaveLength(8);
   expect(llm.toolRequests.at(-1)?.tools).toHaveLength(1);
   expect(await db.select().from(offers)).toHaveLength(8);
+});
+
+it("corrects a negative markup before saving the supplier reply", async () => {
+  const invalid = reply(2);
+  invalid.offer.markupPercent = "-30";
+  const corrected = reply(2);
+  corrected.offer.markupPercent = "0";
+  const { start, drained, request, path, llm } = await setup([
+    contact(2),
+    invalid,
+    corrected,
+    ...rounds([3, 1, 2, 3]),
+    finish,
+  ]);
+  const result = await start();
+  await drained();
+  const { data } = await request(path + "/" + result.data.id);
+  expect(data.status).toBe("completed");
+  expect(llm.requests).toHaveLength(6);
+  expect(JSON.parse(llm.requests[1].input)).toMatchObject({
+    supplier: 2,
+    correction: expect.any(String),
+  });
+  const floor = JSON.parse(llm.requests[0].input).lines[0].floor;
+  expect(data.turns[0].reply.offer.lines[0].unitPrice).toBe(floor);
+  expect(await db.select().from(offers)).toHaveLength(5);
 });
 
 it("corrects an invalid offer once, then retries only the pending supplier after a failure", async () => {

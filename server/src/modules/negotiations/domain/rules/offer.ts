@@ -8,7 +8,7 @@ export const UNIT_PRICE_DIGITS = 4;
 export const supplierResponse = z.object({
   message: z.string().trim().min(1),
   offer: z.object({
-    markupPercent: z.string().regex(/^-?\d+(?:\.\d+)?$/),
+    markupPercent: z.string().regex(/^\d+(?:\.\d+)?$/),
     leadTimeDays: z.number().int().positive(),
     paymentTerms: z.string().trim().min(1),
     quantities: z.array(
@@ -66,8 +66,9 @@ export function assessOffer({
   if (quantities.size !== proposal.quantities.length || quantities.size !== baseline.lines.length) {
     return { error: "Include each requested line exactly once, using zero for unfilled lines." };
   }
-  const factor = new BigNumber(proposal.markupPercent).shiftedBy(-2).plus(1);
-  if (!factor.isFinite() || factor.lte(0)) return { error: "Unit prices must be positive." };
+  const markup = new BigNumber(proposal.markupPercent);
+  if (!markup.isFinite() || markup.lt(0)) return { error: "Markup must be nonnegative." };
+  const factor = markup.shiftedBy(-2).plus(1);
   const { currency } = baseline;
   const lines: BasketLine[] = [];
   let requested = 0;

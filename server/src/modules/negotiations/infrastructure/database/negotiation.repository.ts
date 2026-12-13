@@ -14,7 +14,7 @@ import type {
   NegotiationRepository,
   StartNegotiation,
 } from "../../domain/repositories/negotiation.repository.interface";
-import { SUPPLIER_PROFILES, supplierTerms } from "../../domain/rules/supplier-profiles";
+import { SUPPLIER_PROFILES, supplierName, supplierTerms } from "../../domain/rules/supplier-profiles";
 import type { BrandRequest, SupplierReply } from "../../domain/types/negotiation";
 import {
   negotiations,
@@ -213,7 +213,7 @@ async function saveOfferQuote({
     .values({
       brandId,
       status: "negotiated",
-      supplierName: `Supplier ${supplier}`,
+      supplierName: supplierName({ supplier }),
     })
     .returning({ id: quotes.id });
   const [scenario] = await tx

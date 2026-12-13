@@ -1,5 +1,5 @@
 import { MIN_ROUNDS, type NegotiationState } from "../types/negotiation";
-import type { Supplier } from "./supplier-profiles";
+import { BASELINE_SUPPLIER, type Supplier } from "./supplier-profiles";
 
 export interface BrandDecision {
   round: number;
@@ -19,7 +19,7 @@ export function nextAction({
   const participants = suppliers.map(({ supplier }) => supplier);
   const remaining = participants.filter(
     (supplier) =>
-      !(currentRound === 1 && supplier === 1) &&
+      !(currentRound === 1 && supplier === BASELINE_SUPPLIER) &&
       !turns.some((turn) => turn.round === currentRound && turn.supplier === supplier),
   );
   const complete = remaining.length === 0;

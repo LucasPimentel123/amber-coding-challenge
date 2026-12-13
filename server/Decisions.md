@@ -69,8 +69,8 @@ Three facts about this project shaped the choice:
 - Most of the business rules in the roadmap are deterministic (SKU matching, offer validation,
   negotiation turns and termination, eligibility and ranking, PO totals), but they are surrounded by
   non-deterministic or external I/O: LLM agents, a messy XLSX file, Postgres.
-- The volatile side is the AI. The LLM provider and the orchestration are still open, while Postgres
-  and Drizzle are settled. The abstraction effort should go where change is expected.
+- The LLM provider may change. The negotiation loop (009) uses the same provider interface as
+  quotation extraction, keeping the OpenAI SDK in infrastructure.
 - The challenge ends with an interview that walks through the code.
 
 ### Decision
@@ -339,13 +339,41 @@ use 82–88% for Supplier 1, 108–114% for Supplier 2 and 95–101% for Supplie
 simulation choices. They preserve the order of the price floors while leaving actual offers open.
 We save the draw with the supplier so later rounds, retries and restarts use the same limits.
 
-Only the supplier's own prompt receives its private limits. Amber evaluates the offers it receives
-against the confirmed basket, the buyer's constraints and the supplier's reported capacity.
-Checking whether a simulated supplier respected its private limits belongs in an evaluation of
-the simulation and has no bearing on offer eligibility.
+Only the supplier's own prompt receives its private limits. The supplier returns one nonnegative
+markup over its private unit prices. Zero quotes the floor. A supplier can give a discount by
+reducing a previous markup. A negative markup is invalid model output and gets one correction
+attempt before any offer is saved.
 
-The challenge has one capacity change. Supplier 2 drops from 100% to 60% after round one.
+Amber validates offers against the confirmed basket and reported capacity. Ranking in #40 will
+also apply the buyer's constraints. Checking how well suppliers respect their private lead time
+and payment limits belongs in simulation evals. These limits stay out of eligibility and ranking.
+
+In #39, Supplier 2 will report a drop from 100% to 60% capacity when the brand contacts it
+in round two. The brand can contact suppliers in any order and learns of the change from that reply.
 We keep the original messages and quoted terms. The message round and `capacityChangedAt`
 identify which offers predate the change. `ineligibilityReasons` describes the current assessment.
 When explaining a first-round offer, exclude the later capacity restriction from its original
 assessment and keep any independent reasons, such as a missed deadline.
+
+## 009. Negotiation orchestration and recovery (V3, #38)
+
+The Brand Agent calls one tool at a time so each reply can inform its next request, even within
+the same round. It chooses whom to contact and what to ask for. The domain determines which
+suppliers remain available and when the brand can finish. Supplier 1's baseline counts as its
+first offer. After two complete rounds the brand can explain why it is stopping or commit to
+a third round. Completing round three ends the negotiation automatically.
+
+With two tools and at most eight supplier interactions, a TypeScript loop over `LlmService`
+keeps the control flow small. Postgres already stores the history needed to resume. Using
+LangGraph checkpoints would add another copy of execution state to keep in sync with the offers.
+
+The API runs negotiations in the background on a dedicated promise chain, following the
+single-instance pattern from 006. On startup it requeues `ready` and `running` negotiations
+for each brand. Failed negotiations require an explicit retry. Multiple API instances would
+need a shared job claim.
+
+The brand's message and private strategy commit before the supplier call. A pending message
+resumes with that supplier. The reply, quoted terms, lines and offer commit together. Model
+calls run outside transactions, so a crash can repeat a call whose result was never saved.
+The next action follows from the persisted turns. A unique constraint on brand, negotiation
+participant, round and sender prevents duplicate messages.

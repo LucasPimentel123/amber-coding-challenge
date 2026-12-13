@@ -51,9 +51,16 @@ and synced on the first run and emptied before each test, so the development dat
 
 Unit and integration tests use a fake LLM with the API key blanked. The separate evals call
 OpenAI and incur API usage. Set `OPENAI_API_KEY` in the gitignored root `.env` (see Configuration).
-For [quotation extraction evals and results](server/tests/evals/modules/quotations/README.md),
+Run the [21 quotation format evals](server/tests/evals/modules/quotations/README.md) from the
+repository root using only the XLSX files included in the repo.
+
+```bash
+docker compose run --rm --no-deps --build server bun run test:evals quotation-extraction -t "format "
+```
+
+To run all 28 quotation evals, including the three size matrices and four challenge samples,
 place `quotation_1.xlsx` through `quotation_4.xlsx` under the gitignored
-`local-storage/context/documents/` and run from the repository root:
+`local-storage/context/documents/` and run the following command.
 
 ```bash
 docker compose run --rm --no-deps --build \

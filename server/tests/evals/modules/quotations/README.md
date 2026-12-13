@@ -1,9 +1,52 @@
 # Quotation extraction evals
 
-Follow the [Docker instructions](../../../../../README.md#tests). The runner reads the four
-original workbooks from `/samples` (override with `SAMPLE_QUOTATIONS_DIR`). To run only the
-three generated cases, omit the volume mount and append `-t "size matrix"` to the command.
-Each case sends one workbook to OpenAI. Run these evals locally, outside CI.
+Follow the [Docker instructions](../../../../../README.md#tests) to run all 28 cases. The four
+original workbooks come from `/samples` (override with `SAMPLE_QUOTATIONS_DIR`). Each eval sends
+one workbook to OpenAI. Run these locally with `OPENAI_API_KEY` configured, outside CI.
+
+## Reproduce the XLSX formats
+
+The [21 workbooks](formats/) and [expected values and source addresses](format-cases.ts)
+are checked in. From the repository root, run just these evals without a samples mount.
+
+```bash
+docker compose run --rm --no-deps --build server bun run test:evals quotation-extraction -t "format "
+```
+
+Replace the filter with `-t "08-competing-prices"` to run one file, or `-t "size matrix"`
+for the three in-memory variants. To check the XLSX files and their source addresses locally
+without an API key, run the intake tests.
+
+```bash
+docker compose run --rm --no-deps --build server bun run test:unit quotation-formats
+```
+
+| Workbook | Expected behavior |
+| --- | --- |
+| [01. Multi-level headers](formats/01-multi-level-headers.xlsx) | Use each merged tier heading for both products, at 1,000 and 5,000 pieces. |
+| [02. Side by side](formats/02-side-by-side.xlsx) | Keep standard and express terms separate even though the SKU order reverses. |
+| [03. Product cards](formats/03-product-cards.xlsx) | Read two vertical forms as two items in one offer. |
+| [04. Multiple rows](formats/04-multiple-rows.xlsx) | Join each SKU to its quantity and price on subsequent rows. |
+| [05. Repeated headers](formats/05-repeated-headers.xlsx) | Keep three items and a grand total of 3,600 across the page break. |
+| [06. Separate terms](formats/06-separate-terms.xlsx) | Combine the cover, products and terms sheets into one offer. |
+| [07. Localized numbers](formats/07-localized-numbers.xlsx) | Read 1,000 pieces per row using the indicated locales and native Excel numbers. |
+| [08. Competing prices](formats/08-competing-prices.xlsx) | Use order quantity and FOB price. Exclude MOQ and MSRP. |
+| [09. Vertical merges](formats/09-vertical-merges.xlsx) | Share B5 across two items. The third has its own quantity. |
+| [10. Offset table](formats/10-offset-table.xlsx) | Find the table starting at F18. |
+| [11. Shuffled columns](formats/11-shuffled-columns.xlsx) | Read totals before the SKU, with quantity last. |
+| [12. Dirty headers](formats/12-dirty-headers.xlsx) | Handle abbreviations, whitespace and embedded line breaks. |
+| [13. Mixed languages](formats/13-mixed-languages.xlsx) | Read Portuguese, Chinese and English labels and retain `45 dias`. |
+| [14. Numeric SKUs](formats/14-numeric-skus.xlsx) | Preserve the five displayed digits, including leading zeros. |
+| [15. Formula variants](formats/15-formula-variants.xlsx) | Use the cached price. Flag the uncached formula and the deliberate `#REF!` as missing prices. |
+| [16. Hidden history](formats/16-hidden-history.xlsx) | Exclude the archived worksheet and column E and warn about both. |
+| [17. Duplicate SKUs](formats/17-duplicate-skus.xlsx) | Retain both occurrences with their distinct quantities and prices and flag each. |
+| [18. Missing boundary prices](formats/18-missing-boundary-prices.xlsx) | Keep the first and last items with null prices and individual warnings. |
+| [19. Discount formats](formats/19-discount-formats.xlsx) | Read text, an Excel percentage and percentage points as the same 5% discount. |
+| [20. Non-quotation](formats/20-non-quotation.xlsx) | Return no scenarios for a product catalog. |
+| [21. Combined holdout](formats/21-combined-holdout.xlsx) | Apply shared EUR terms to two French price tiers, with repeated prices and distinct source cells. |
+
+Keep the original binary files when reproducing a run. Saving the formula case in a spreadsheet
+editor can populate the deliberately missing cached result.
 
 ## What the eval checks
 
@@ -23,6 +66,36 @@ a required missing value with no warning. The `flagged` list contains difference
 corresponding field or item warning. These need review even when the test passes. The
 `warnings` list also includes correctly detected gaps in the source. A missing line needs
 a matching skipped cell or missing SKU warning to count as flagged.
+
+The 21 format evals also fail on `flagged` differences and check item order and exact source
+cells for SKUs, quantities, prices, discounts and line totals. Cases 03, 05 and 07 require
+zero warnings. Cases 15–18 and 20 check warning codes and affected cells. Other warnings are
+logged for review. The four original files and three size matrices keep the original scoring rule.
+
+## Verification regression run
+
+All 28 evals passed with `gpt-6.2-sol` in four overlapping batches. The 33 scenarios and 231
+line occurrences matched with no silent or flagged differences. Cases 03, 05 and 07 had no
+warnings. This is one run per workbook.
+
+The verifier uses the row's declared locale or a consistent run of text numbers in the same
+column. When neither resolves a quantity like `1,000 pcs`, a nonzero line total and unit price
+from distinct verified cells can disambiguate it through exact arithmetic. Unsupported
+interpretations still trigger review. The row check excludes verified item cells, repeated
+headers, aggregate rows and standalone page markers.
+
+## First format run
+
+One run with `gpt-6.2-sol` and default reasoning took 157 seconds. 20 of 21 format evals
+passed, including the combined holdout. All 23 scenarios and 63 item occurrences were present.
+There were no silent differences.
+
+- Case 07 failed. The model extracted 1000, 8.50 and 9.50 correctly. Source verification
+  rejected the text in B5 (`1.000`), C5 (`8,50`) and C6 (`9,50`), cleared all three values
+  and emitted `source_value_mismatch` warnings. The eval still requires the original amounts.
+- Cases 03 and 05 produced seven false `possible_skipped_row` warnings. The product card
+  details in B6:B9 and the subtotal, page marker and repeated header in A7, A9 and A10
+  were all accounted for. Neither workbook lost an item.
 
 ## Initial run for #27
 

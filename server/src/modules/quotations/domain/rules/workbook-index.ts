@@ -1,5 +1,6 @@
 import type { CellReference } from "../types/cell-reference";
 import type { Cell, Workbook } from "../types/workbook";
+import { withNumberContext } from "./number-context";
 
 export type WorkbookIndex = ReadonlyMap<string, ReadonlyMap<string, Cell>>;
 
@@ -7,7 +8,7 @@ export function indexWorkbook({ workbook }: { workbook: Workbook }): WorkbookInd
   return new Map(
     workbook.worksheets.map(({ name, cells }) => [
       name,
-      new Map(cells.map((cell) => [cell.address, cell])),
+      new Map(withNumberContext({ cells }).map((cell) => [cell.address, cell])),
     ]),
   );
 }

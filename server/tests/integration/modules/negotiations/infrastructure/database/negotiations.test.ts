@@ -48,7 +48,7 @@ it("starts once, preserving the buyer note and the three sampled supplier profil
   const [first, second] = await Promise.all([repository.start(input), repository.start(input)]);
   expect(first).toEqual(second);
   expect(await db.select().from(negotiations)).toEqual([
-    expect.objectContaining({ ...input, ...first, currentRound: 1, maxRounds: 2, status: "ready" }),
+    expect.objectContaining({ ...input, ...first, currentRound: 1, maxRounds: 3, status: "ready" }),
   ]);
   const profiles = () =>
     db.select().from(negotiationSuppliers).orderBy(asc(negotiationSuppliers.supplier));

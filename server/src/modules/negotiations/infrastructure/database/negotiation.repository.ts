@@ -1,18 +1,28 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { ConflictException } from "../../../../shared/exceptions/conflict.exception";
 import { NotFoundException } from "../../../../shared/exceptions/not-found.exception";
 import type { Tx } from "../../../../shared/infrastructure/database";
 import type BrandScopedDatabase from "../../../../shared/infrastructure/database/brand-scoped-database";
 import {
+  quoteLines,
   quotes,
   quoteScenarios,
 } from "../../../quotations/infrastructure/database/quotations.schema";
 import type {
+  NegotiationKey,
+  SupplierKey,
   NegotiationRepository,
   StartNegotiation,
 } from "../../domain/repositories/negotiation.repository.interface";
 import { SUPPLIER_PROFILES, supplierTerms } from "../../domain/rules/supplier-profiles";
-import { negotiations, negotiationSuppliers } from "./negotiations.schema";
+import type { BrandRequest, SupplierReply } from "../../domain/types/negotiation";
+import {
+  negotiations,
+  negotiationMessages,
+  negotiationSuppliers,
+  offers,
+} from "./negotiations.schema";
+import { byNegotiation, participants, readNegotiation } from "./read-negotiation";
 
 export default class DrizzleNegotiationRepository implements NegotiationRepository {
   constructor(private readonly database: BrandScopedDatabase) {}
@@ -26,7 +36,7 @@ export default class DrizzleNegotiationRepository implements NegotiationReposito
           .insert(negotiations)
           .values({ brandId, scenarioId, buyerInstructions })
           .onConflictDoNothing({ target: [negotiations.brandId, negotiations.scenarioId] })
-          .returning({ id: negotiations.id });
+          .returning({ id: negotiations.id, status: negotiations.status });
         if (!created) return existingNegotiation({ tx, brandId, scenarioId, buyerInstructions });
 
         const suppliers = SUPPLIER_PROFILES.map((profile) => ({
@@ -39,6 +49,198 @@ export default class DrizzleNegotiationRepository implements NegotiationReposito
       },
     });
   }
+
+  load(key: NegotiationKey) {
+    return this.database.run({
+      brandId: key.brandId,
+      work: (tx) => readNegotiation({ ...key, tx }),
+    });
+  }
+
+  privateTerms(key: SupplierKey) {
+    return this.database.run({
+      brandId: key.brandId,
+      work: async (tx) => {
+        const { minimumPriceMultiplier, minimumLeadTimeDays, minimumPaymentTerms } =
+          await findSupplier({ tx, ...key });
+        return { minimumPriceMultiplier, minimumLeadTimeDays, minimumPaymentTerms };
+      },
+    });
+  }
+
+  listPending({ brandId }: { brandId: string }) {
+    return this.database.run({
+      brandId,
+      work: async (tx) =>
+        tx
+          .select({ brandId: negotiations.brandId, id: negotiations.id })
+          .from(negotiations)
+          .where(
+            and(
+              eq(negotiations.brandId, brandId),
+              inArray(negotiations.status, ["ready", "running"]),
+            ),
+          ),
+    });
+  }
+
+  begin(key: NegotiationKey) {
+    return this.database.run({
+      brandId: key.brandId,
+      work: async (tx) => {
+        const [row] = await tx
+          .update(negotiations)
+          .set({ status: "running" })
+          .where(and(byNegotiation(key), inArray(negotiations.status, ["ready", "running"])))
+          .returning({ id: negotiations.id });
+        return Boolean(row);
+      },
+    });
+  }
+
+  retry(key: NegotiationKey) {
+    return this.database.run({
+      brandId: key.brandId,
+      work: async (tx) => {
+        const [row] = await tx
+          .update(negotiations)
+          .set({ status: "ready", failure: null })
+          .where(and(byNegotiation(key), eq(negotiations.status, "failed")))
+          .returning({ id: negotiations.id });
+        if (row) return;
+        const [existing] = await tx
+          .select({ id: negotiations.id })
+          .from(negotiations)
+          .where(byNegotiation(key));
+        if (!existing) throw new NotFoundException("Negotiation not found");
+        throw new ConflictException("Only a failed negotiation can be retried");
+      },
+    });
+  }
+
+  recordRequest(input: NegotiationKey & BrandRequest & { round: number }) {
+    const { brandId, round, strategy, message } = input;
+    return this.database.run({
+      brandId,
+      work: async (tx) => {
+        const participant = await findSupplier({ tx, ...input });
+        await tx.insert(negotiationMessages).values({
+          brandId,
+          negotiationSupplierId: participant.id,
+          round,
+          sender: "brand",
+          strategy,
+          content: message,
+        });
+        await tx.update(negotiations).set({ currentRound: round }).where(byNegotiation(input));
+      },
+    });
+  }
+
+  recordReply(input: SupplierKey & SupplierReply & { round: number }) {
+    const { brandId, round, message, offer } = input;
+    return this.database.run({
+      brandId,
+      work: async (tx) => {
+        const participant = await findSupplier({ tx, ...input });
+        const [reply] = await tx
+          .insert(negotiationMessages)
+          .values({
+            brandId,
+            negotiationSupplierId: participant.id,
+            round,
+            sender: "supplier",
+            content: message,
+          })
+          .returning({ id: negotiationMessages.id });
+        const quoteId = await saveOfferQuote({ tx, ...input });
+        await tx.insert(offers).values({
+          brandId,
+          messageId: reply.id,
+          quoteId,
+          ineligibilityReasons: offer.ineligibilityReasons,
+        });
+      },
+    });
+  }
+
+  complete(key: NegotiationKey & { justification: string | null }) {
+    return this.database.run({
+      brandId: key.brandId,
+      work: async (tx) => {
+        await tx
+          .update(negotiations)
+          .set({
+            status: "completed",
+            completedAt: sql`now()`,
+            finishJustification: key.justification,
+          })
+          .where(and(byNegotiation(key), eq(negotiations.status, "running")));
+      },
+    });
+  }
+
+  fail(key: NegotiationKey & { reason: string }) {
+    return this.database.run({
+      brandId: key.brandId,
+      work: async (tx) => {
+        await tx
+          .update(negotiations)
+          .set({ status: "failed", failure: key.reason })
+          .where(and(byNegotiation(key), eq(negotiations.status, "running")));
+      },
+    });
+  }
+}
+
+async function findSupplier({ tx, ...key }: SupplierKey & { tx: Tx }) {
+  const [participant] = await tx
+    .select()
+    .from(negotiationSuppliers)
+    .where(and(participants(key), eq(negotiationSuppliers.supplier, key.supplier)));
+  if (!participant) throw new NotFoundException("Negotiation supplier not found");
+  return participant;
+}
+
+async function saveOfferQuote({
+  tx,
+  brandId,
+  supplier,
+  offer,
+}: SupplierKey & SupplierReply & { tx: Tx }) {
+  const [quote] = await tx
+    .insert(quotes)
+    .values({
+      brandId,
+      status: "negotiated",
+      supplierName: `Supplier ${supplier}`,
+    })
+    .returning({ id: quotes.id });
+  const [scenario] = await tx
+    .insert(quoteScenarios)
+    .values({
+      brandId,
+      quoteId: quote.id,
+      position: 1,
+      currency: offer.currency,
+      leadTime: offer.leadTime,
+      paymentTerms: offer.paymentTerms,
+      quotedTotal: offer.total,
+    })
+    .returning({ id: quoteScenarios.id });
+  await tx.insert(quoteLines).values(
+    offer.lines.map((line) => ({
+      brandId,
+      scenarioId: scenario.id,
+      position: line.lineId,
+      quotedSku: line.sku,
+      productVariantId: line.productVariantId,
+      quantity: String(line.quantity),
+      unitPrice: line.unitPrice,
+      quotedTotal: line.total,
+    })),
+  );
+  return quote.id;
 }
 
 async function requireConfirmedScenario({
@@ -64,7 +266,11 @@ async function existingNegotiation({
   buyerInstructions,
 }: StartNegotiation & { tx: Tx }) {
   const [existing] = await tx
-    .select({ id: negotiations.id, instructions: negotiations.buyerInstructions })
+    .select({
+      id: negotiations.id,
+      status: negotiations.status,
+      instructions: negotiations.buyerInstructions,
+    })
     .from(negotiations)
     .where(and(eq(negotiations.brandId, brandId), eq(negotiations.scenarioId, scenarioId)));
   if (!existing || existing.instructions !== (buyerInstructions ?? null)) {
@@ -72,5 +278,5 @@ async function existingNegotiation({
       "This scenario already has a negotiation with different instructions",
     );
   }
-  return { id: existing.id };
+  return { id: existing.id, status: existing.status };
 }

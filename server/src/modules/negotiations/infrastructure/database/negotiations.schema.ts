@@ -35,6 +35,8 @@ export const negotiations = pgTable(
     status: text({ enum: NEGOTIATION_STATUSES }).notNull().default("ready"),
     currentRound: integer().notNull().default(1),
     maxRounds: integer().notNull().default(DEFAULT_MAX_ROUNDS),
+    finishJustification: text(),
+    failure: text(),
     completedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
@@ -99,9 +101,11 @@ export const negotiationMessages = pgTable(
     round: integer().notNull(),
     sender: text({ enum: MESSAGE_SENDERS }).notNull(),
     content: text().notNull(),
+    strategy: text(),
     createdAt: timestamps.createdAt,
   },
   (t) => [
+    unique("negotiation_messages_turn_key").on(t.brandId, t.negotiationSupplierId, t.round, t.sender),
     unique("negotiation_messages_brand_id_id_key").on(t.brandId, t.id),
     foreignKey({
       name: "negotiation_messages_supplier_fk",

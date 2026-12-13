@@ -40,12 +40,6 @@ export const navSections: readonly NavSection[] = [
     to: "/$brandSlug/negotiations",
     icon: MessagesSquare,
     ai: true,
-    comingSoon: {
-      description: "Brand agent negotiations with your suppliers",
-      heading: "Negotiations aren’t available yet",
-      body: "The brand agent will use a confirmed quote as its baseline, negotiate with each supplier agent and explain which offer it recommends.",
-      milestone: "Planned for V3 · AI Negotiation & Recommendation",
-    },
   },
   {
     id: "orders",

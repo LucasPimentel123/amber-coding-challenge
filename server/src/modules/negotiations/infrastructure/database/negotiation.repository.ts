@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { ConflictException } from "../../../../shared/exceptions/conflict.exception";
 import { NotFoundException } from "../../../../shared/exceptions/not-found.exception";
 import type { Tx } from "../../../../shared/infrastructure/database";
@@ -10,12 +10,18 @@ import {
 } from "../../../quotations/infrastructure/database/quotations.schema";
 import type {
   NegotiationKey,
+  RecordReply,
   SupplierKey,
   NegotiationRepository,
   StartNegotiation,
 } from "../../domain/repositories/negotiation.repository.interface";
-import { SUPPLIER_PROFILES, supplierName, supplierTerms } from "../../domain/rules/supplier-profiles";
-import type { BrandRequest, SupplierReply } from "../../domain/types/negotiation";
+import { INSUFFICIENT_CAPACITY } from "../../domain/rules/capacity";
+import {
+  SUPPLIER_PROFILES,
+  supplierName,
+  supplierTerms,
+} from "../../domain/rules/supplier-profiles";
+import type { BrandRequest, CapacityChange, SupplierReply } from "../../domain/types/negotiation";
 import {
   negotiations,
   negotiationMessages,
@@ -137,8 +143,8 @@ export default class DrizzleNegotiationRepository implements NegotiationReposito
     });
   }
 
-  recordReply(input: SupplierKey & SupplierReply & { round: number }) {
-    const { brandId, round, message, offer } = input;
+  recordReply(input: RecordReply) {
+    const { brandId, round, message, offer, capacityChange } = input;
     return this.database.run({
       brandId,
       work: async (tx) => {
@@ -153,6 +159,9 @@ export default class DrizzleNegotiationRepository implements NegotiationReposito
             content: message,
           })
           .returning({ id: negotiationMessages.id });
+        if (capacityChange) {
+          await applyCapacityChange({ tx, brandId, participantId: participant.id, capacityChange });
+        }
         const quoteId = await saveOfferQuote({ tx, ...input });
         await tx.insert(offers).values({
           brandId,
@@ -191,6 +200,38 @@ export default class DrizzleNegotiationRepository implements NegotiationReposito
       },
     });
   }
+}
+
+async function applyCapacityChange({
+  tx,
+  brandId,
+  participantId,
+  capacityChange,
+}: {
+  tx: Tx;
+  brandId: string;
+  participantId: string;
+  capacityChange: CapacityChange;
+}) {
+  const { capacityPercent, incompatibleOfferIds } = capacityChange;
+  const [updated] = await tx
+    .update(negotiationSuppliers)
+    .set({ capacityPercent, capacityChangedAt: sql`now()` })
+    .where(
+      and(
+        eq(negotiationSuppliers.brandId, brandId),
+        eq(negotiationSuppliers.id, participantId),
+        isNull(negotiationSuppliers.capacityChangedAt),
+      ),
+    )
+    .returning({ id: negotiationSuppliers.id });
+  if (!updated || !incompatibleOfferIds.length) return;
+  await tx
+    .update(offers)
+    .set({
+      ineligibilityReasons: sql`array_append(${offers.ineligibilityReasons}, ${INSUFFICIENT_CAPACITY}::text)`,
+    })
+    .where(and(eq(offers.brandId, brandId), inArray(offers.id, incompatibleOfferIds)));
 }
 
 async function findSupplier({ tx, ...key }: SupplierKey & { tx: Tx }) {

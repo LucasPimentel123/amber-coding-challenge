@@ -35,10 +35,12 @@ export async function readNegotiation(input: Read): Promise<NegotiationState> {
       supplier: negotiationSuppliers.supplier,
       qualityRating: negotiationSuppliers.qualityRating,
       capacityPercent: negotiationSuppliers.capacityPercent,
+      capacityChangedAt: negotiationSuppliers.capacityChangedAt,
     })
     .from(negotiationSuppliers)
     .where(participants(input))
-    .orderBy(negotiationSuppliers.supplier);
+    .orderBy(negotiationSuppliers.supplier)
+    .for("share");
   const messages = await readMessages(input);
   const scenarioIds = [
     record.scenarioId,

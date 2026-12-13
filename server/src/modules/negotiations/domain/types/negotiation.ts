@@ -35,6 +35,12 @@ export interface Participant {
   supplier: Supplier;
   qualityRating: number;
   capacityPercent: number;
+  capacityChangedAt: Date | null;
+}
+
+export interface CapacityChange {
+  capacityPercent: number;
+  incompatibleOfferIds: string[];
 }
 
 export interface PrivateTerms {

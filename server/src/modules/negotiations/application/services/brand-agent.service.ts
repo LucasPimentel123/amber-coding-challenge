@@ -28,6 +28,12 @@ cost or improve another term without sacrificing the buyer's priorities. Continu
 you can identify a concrete benefit worth pursuing in another full round.
 Give a brief justification for stopping. Supplier selection happens later, do not recommend a winner.`;
 
+const capacityInstructions = `A supplier has reported reduced capacity. Current capacity overrides
+earlier commitments. Exclude partial offers and superseded full offers from full-order comparisons.
+Do not split the order. Seek full coverage from a viable supplier. In the first decision after
+the change, explain its impact in your private strategy or stopping justification. In later
+decisions, focus on what each new request can achieve without repeating that explanation.`;
+
 const negotiate = "negotiateWithSupplier";
 const finish = "finishNegotiation";
 const text = z.string().trim().min(1);
@@ -78,7 +84,9 @@ export default class BrandAgent {
     }
     return withCorrection<Action>(async (correction) => {
       const call = await this.llm.generateToolCall({
-        instructions,
+        instructions: suppliers.some((supplier) => supplier.capacityChangedAt)
+          ? `${instructions}\n\n${capacityInstructions}`
+          : instructions,
         user: buyerInstructions,
         history: history(turns),
         tools,

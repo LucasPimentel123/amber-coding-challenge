@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { orderCapacity } from "../../../../../../src/modules/negotiations/domain/rules/capacity";
 import {
   assessOffer,
   netPrice,
@@ -24,12 +25,13 @@ const baseline = {
   ],
 };
 const prices = supplierPrices({ baseline, multiplier: 1.1 });
+const capacity = orderCapacity({ baseline, capacityPercent: 100 });
 
 function evaluate(first: number, second: number, capacityPercent = 60) {
   return assessOffer({
     baseline,
     prices,
-    capacityPercent,
+    capacity: orderCapacity({ baseline, capacityPercent }),
     proposal: {
       markupPercent: "5",
       leadTimeDays: 29,
@@ -53,15 +55,13 @@ describe("supplier offers", () => {
     expect(supplierResponse.safeParse({ message: "Our offer", offer: proposal }).success).toBe(
       false,
     );
-    expect(assessOffer({ baseline, prices, capacityPercent: 100, proposal })).toHaveProperty(
-      "error",
-    );
+    expect(assessOffer({ baseline, prices, capacity, proposal })).toHaveProperty("error");
 
     const { offer } = supplierResponse.parse({
       message: "Our final price",
       offer: { ...proposal, markupPercent: "0" },
     });
-    expect(assessOffer({ baseline, prices, capacityPercent: 100, proposal: offer })).toMatchObject({
+    expect(assessOffer({ baseline, prices, capacity, proposal: offer })).toMatchObject({
       offer: { total: "1100.00", ineligibilityReasons: [] },
     });
   });
@@ -82,7 +82,7 @@ describe("supplier offers", () => {
     const result = assessOffer({
       baseline,
       prices,
-      capacityPercent: 100,
+      capacity,
       proposal: {
         markupPercent: "18.181818181818",
         leadTimeDays: 30,
@@ -114,13 +114,42 @@ describe("supplier offers", () => {
     expect(evaluate(1, 21)).toHaveProperty("error");
   });
 
+  it("accepts only a zero-quantity offer when capacity allows no whole units", () => {
+    const single = {
+      ...baseline,
+      total: "10",
+      lines: [{ ...baseline.lines[0], quantity: 1, total: "10" }],
+    };
+    const limit = orderCapacity({ baseline: single, capacityPercent: 60 });
+    const quote = (quantity: number) =>
+      assessOffer({
+        baseline: single,
+        prices: supplierPrices({ baseline: single, multiplier: 1 }),
+        capacity: limit,
+        proposal: {
+          markupPercent: "0",
+          leadTimeDays: 25,
+          paymentTerms: "40/60",
+          quantities: [{ lineId: 1, quantity }],
+        },
+      });
+    expect(quote(1)).toHaveProperty("error");
+    expect(quote(0)).toMatchObject({
+      offer: {
+        total: "0.00",
+        lines: [{ quantity: 0 }],
+        ineligibilityReasons: ["insufficient_capacity"],
+      },
+    });
+  });
+
   it.each([[1, 1], [1, 3], [1]])(
     "rejects duplicate, foreign and missing lines (%i, %i)",
     (...ids) => {
       const result = assessOffer({
         baseline,
         prices,
-        capacityPercent: 100,
+        capacity,
         proposal: {
           markupPercent: "1",
           leadTimeDays: 2,

@@ -36,7 +36,9 @@ on any line. If maxUnits is zero, explain that you cannot supply any whole units
 If an openingStatement is provided, it will be prepended to your reply. Continue the message
 without repeating that statement and negotiate terms for the available quantity only.
 Use zero for lines you cannot supply. Lead time cannot be shorter than minimumLeadTimeDays.
-minimumPaymentTerms is the most favorable split you can give the buyer. Do not improve on it.`;
+minimumPaymentTerms is the most favorable split you can give the buyer. Do not improve on it.
+Write paymentTerms as a percentage split with the deposit first (e.g. 40/60 or 33/33/33),
+or "100% upfront". Explain timing in your message.`;
 
 export default class SupplierAgent {
   constructor(private readonly llm: LlmService) {}

@@ -1,4 +1,4 @@
-import { MIN_ROUNDS, type NegotiationState } from "../types/negotiation";
+import { MIN_ROUNDS, type NegotiationState, type Turn } from "../types/negotiation";
 import { BASELINE_SUPPLIER, type Supplier } from "./supplier-profiles";
 
 export interface BrandDecision {
@@ -7,27 +7,55 @@ export interface BrandDecision {
   canFinish: boolean;
 }
 
-export function nextAction({
-  currentRound,
-  maxRounds,
-  suppliers,
-  turns,
-}: Pick<NegotiationState, "currentRound" | "maxRounds" | "suppliers" | "turns">) {
-  const pending = turns.find((turn) => turn.reply === null);
-  if (pending) return { kind: "supplier", turn: pending } as const;
+type NegotiationProgress = Pick<
+  NegotiationState,
+  "currentRound" | "maxRounds" | "suppliers" | "turns" | "finishJustification"
+>;
 
-  const participants = suppliers.map(({ supplier }) => supplier);
-  const remaining = participants.filter(
-    (supplier) =>
-      !(currentRound === 1 && supplier === BASELINE_SUPPLIER) &&
-      !turns.some((turn) => turn.round === currentRound && turn.supplier === supplier),
-  );
-  const complete = remaining.length === 0;
-  if (complete && currentRound >= maxRounds) return { kind: "complete" } as const;
+type NextAction =
+  | ({ kind: "brand" } & BrandDecision)
+  | { kind: "supplier"; turn: Turn }
+  | { kind: "recommend" };
+
+export function nextAction(state: NegotiationProgress): NextAction {
+  if (state.finishJustification) return { kind: "recommend" };
+
+  const unansweredRequest = state.turns.find((turn) => turn.reply === null);
+  if (unansweredRequest) return { kind: "supplier", turn: unansweredRequest };
+
+  const participants = state.suppliers.map(({ supplier }) => supplier);
+  const contacted = suppliersContactedThisRound(state);
+  const available = participants.filter((supplier) => !contacted.has(supplier));
+  if (available.length === 0) return actionAfterCompletedRound({ state, participants });
+
+  return { kind: "brand", round: state.currentRound, available, canFinish: false };
+}
+
+function suppliersContactedThisRound({ currentRound, turns }: NegotiationProgress) {
+  const contacted = new Set<Supplier>();
+  if (currentRound === 1) contacted.add(BASELINE_SUPPLIER);
+
+  for (const turn of turns) {
+    if (turn.round === currentRound) contacted.add(turn.supplier);
+  }
+
+  return contacted;
+}
+
+function actionAfterCompletedRound({
+  state,
+  participants,
+}: {
+  state: NegotiationProgress;
+  participants: Supplier[];
+}): NextAction {
+  const { currentRound, maxRounds } = state;
+  if (currentRound >= maxRounds) return { kind: "recommend" };
+
   return {
     kind: "brand",
-    round: complete ? currentRound + 1 : currentRound,
-    available: complete ? participants : remaining,
-    canFinish: complete && currentRound >= MIN_ROUNDS,
-  } as const;
+    round: currentRound + 1,
+    available: participants,
+    canFinish: currentRound >= MIN_ROUNDS,
+  };
 }

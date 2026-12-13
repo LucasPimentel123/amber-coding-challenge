@@ -71,6 +71,10 @@ export async function readNegotiation(input: Read): Promise<NegotiationState> {
     maxRounds: record.maxRounds,
     failure: record.failure,
     finishJustification: record.finishJustification,
+    recommendation: record.recommendation && {
+      ...record.recommendation,
+      recommendedOfferId: record.recommendedOfferId,
+    },
     completedAt: record.completedAt,
     buyerInstructions: record.buyerInstructions,
     baseline: required(baskets.get(record.scenarioId)),

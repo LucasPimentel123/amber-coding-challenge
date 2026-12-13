@@ -80,6 +80,7 @@ export default class OpenAiLlmService implements LlmService {
   private async send<T>({
     instructions,
     input,
+    user,
     schema,
     schemaName,
   }: StructuredOutputRequest<T>): Promise<ParsedResponse<T>> {
@@ -87,7 +88,7 @@ export default class OpenAiLlmService implements LlmService {
       return await this.client.responses.parse({
         model: this.model,
         instructions,
-        input,
+        input: user === undefined ? input : contextMessages({ context: input, user }),
         text: { format: toOpenAiTextFormat({ schema, schemaName }) },
         reasoning: this.reasoningEffort ? { effort: this.reasoningEffort } : undefined,
         store: false,
@@ -98,9 +99,17 @@ export default class OpenAiLlmService implements LlmService {
   }
 }
 
-function toolInput({ context, user, history }: ToolCallRequest): ResponseInput {
+function contextMessages({
+  context,
+  user,
+}: Pick<ToolCallRequest, "context" | "user">): ResponseInput {
   const input: ResponseInput = [{ role: "developer", content: context }];
   if (user !== null) input.push({ role: "user", content: user });
+  return input;
+}
+
+function toolInput({ context, user, history }: ToolCallRequest): ResponseInput {
+  const input = contextMessages({ context, user });
   for (const call of history) {
     input.push(
       {

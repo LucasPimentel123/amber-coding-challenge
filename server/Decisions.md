@@ -67,7 +67,7 @@ any foreign key, because other tables reference `product_variants.id`.
 Three facts about this project shaped the choice:
 
 - Most of the business rules in the roadmap are deterministic (SKU matching, offer validation,
-  negotiation turns and termination, eligibility and ranking, PO totals), but they are surrounded by
+  negotiation turns and termination, eligibility, PO totals), but they are surrounded by
   non-deterministic or external I/O: LLM agents, a messy XLSX file, Postgres.
 - The LLM provider may change. The negotiation loop (009) uses the same provider interface as
   quotation extraction, keeping the OpenAI SDK in infrastructure.
@@ -82,8 +82,8 @@ Three facts about this project shaped the choice:
   tested without mocks. Modules inject repositories and external adapters. A simple read can use
   an injected query function directly, with the same brand isolation as other operations.
 - **AI proposes, the domain decides.** LLM output is treated as untrusted input and goes through a
-  domain rule before it becomes state. The 60% capacity limit, for example, is enforced by a rule and
-  not by a prompt, and the ranking is computed while the LLM only writes the explanation.
+  domain rule before it becomes state. The domain enforces the 60% capacity limit and validates
+  the Brand Agent's choice against eligible offers (010).
 - **Dependency injection by hand.** One `<module>.module.ts` per module builds every instance once,
   and `app.ts` mounts the modules.
 - **Hono RPC for the UI.** Routes are chained Hono apps with inline handlers, so the UI client is
@@ -344,9 +344,9 @@ markup over its private unit prices. Zero quotes the floor. A supplier can give 
 reducing a previous markup. A negative markup is invalid model output and gets one correction
 attempt before any offer is saved.
 
-Amber validates offers against the confirmed basket and reported capacity. Ranking in #40 will
-also apply the buyer's constraints. Checking how well suppliers respect their private lead time
-and payment limits belongs in simulation evals. These limits stay out of eligibility and ranking.
+Amber validates offers against the confirmed basket and reported capacity. The final assessment
+also applies the buyer's constraints. Checking how well suppliers respect their private lead time
+and payment limits belongs in simulation evals. These limits stay out of the recommendation.
 
 Supplier 2 reports a drop from 100% to 60% capacity when the brand contacts it
 in round two. The brand can contact suppliers in any order and learns of the change from that reply.
@@ -379,3 +379,21 @@ resumes with that supplier. The reply, quoted terms, lines and offer commit toge
 calls run outside transactions, so a crash can repeat a call whose result was never saved.
 The next action follows from the persisted turns. A unique constraint on brand, negotiation
 participant, round and sender prevents duplicate messages.
+
+## 010. Let the Brand Agent choose among eligible offers (V3, #40)
+
+The Brand Agent weighs the buyer's preferences and explains the commercial trade-offs. The same
+offers can lead to different choices when the buyer prioritizes speed over cost. Only the last
+offer from each supplier can win. Earlier offers stay in the history, and the original quotation
+remains the baseline for comparison.
+
+After the last round, a single structured response contains binding limits, a recommended offer
+or no award, and explanations for the alternatives. Each limit cites the buyer's exact words.
+Amber verifies those excerpts and applies the extracted deadline, budget, deposit and quality
+limits in code. The model can still misinterpret or omit a constraint. Free-text preferences
+remain part of the agent's decision. An unknown deposit cannot satisfy a binding deposit cap.
+
+The decision to stop early is saved before this call. A failed recommendation resumes without
+reopening negotiations. One correction is allowed for invalid output. The assessment of every
+offer, the recommendation and completion commit together. A completed negotiation with no
+eligible offer has an explanation and a null winner, so there is no offer to convert into a PO.

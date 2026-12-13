@@ -24,6 +24,7 @@ it.each(["Delivery within 30 days is mandatory.", "Prioritize speed over cost."]
       maxRounds: 3,
       failure: null,
       finishJustification: null,
+      recommendation: null,
       turns: [],
       suppliers: SUPPLIER_PROFILES.map(({ supplier, qualityRating }) => ({
         supplier,

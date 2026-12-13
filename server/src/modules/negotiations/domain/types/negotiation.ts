@@ -1,4 +1,5 @@
 import type { Supplier } from "../rules/supplier-profiles";
+import type { Recommendation } from "../rules/recommendation";
 
 export const NEGOTIATION_STATUSES = ["ready", "running", "completed", "failed"] as const;
 export const MESSAGE_SENDERS = ["brand", "supplier"] as const;
@@ -75,6 +76,7 @@ export interface NegotiationState {
   maxRounds: number;
   failure: string | null;
   finishJustification: string | null;
+  recommendation: Recommendation | null;
   buyerInstructions: string | null;
   suppliers: Participant[];
   baseline: Basket;

@@ -38,7 +38,9 @@ export default class FakeLlmService implements LlmService {
     toOpenAiTextFormat({ schema: request.schema, schemaName: request.schemaName });
     this.requests.push(request);
     const answer = await this.nextAnswer(request.schemaName);
-    const result = request.schema.safeParse(answer);
+    const result = request.schema.safeParse(
+      typeof answer === "function" ? answer(request) : answer,
+    );
     if (!result.success) {
       throw LlmException.invalidOutput({ schemaName: request.schemaName, cause: result.error });
     }

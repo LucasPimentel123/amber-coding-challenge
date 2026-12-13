@@ -82,6 +82,7 @@ function evaluate({
       completedAt: null,
       failure: null,
       finishJustification: null,
+      recommendation: null,
       buyerInstructions: null,
       baseline: basket(100),
       turns: [...turns, turn],

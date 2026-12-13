@@ -5,6 +5,8 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
+  type PgTableExtraConfigValue,
   numeric,
   pgTable,
   text,
@@ -19,6 +21,7 @@ import {
   quoteScenarios,
 } from "../../../quotations/infrastructure/database/quotations.schema";
 import { SUPPLIER_PROFILES, type Supplier } from "../../domain/rules/supplier-profiles";
+import type { Recommendation } from "../../domain/rules/recommendation";
 import {
   DEFAULT_MAX_ROUNDS,
   MESSAGE_SENDERS,
@@ -36,11 +39,18 @@ export const negotiations = pgTable(
     currentRound: integer().notNull().default(1),
     maxRounds: integer().notNull().default(DEFAULT_MAX_ROUNDS),
     finishJustification: text(),
+    recommendedOfferId: uuid(),
+    recommendation: jsonb().$type<Omit<Recommendation, "recommendedOfferId">>(),
     failure: text(),
     completedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
-  (t) => [
+  (t): PgTableExtraConfigValue[] => [
+    foreignKey({
+      name: "negotiations_recommended_offer_fk",
+      columns: [t.brandId, t.recommendedOfferId],
+      foreignColumns: [offers.brandId, offers.id],
+    }).onDelete("restrict"),
     unique("negotiations_brand_id_id_key").on(t.brandId, t.id),
     unique("negotiations_brand_scenario_key").on(t.brandId, t.scenarioId),
     foreignKey({
@@ -105,7 +115,12 @@ export const negotiationMessages = pgTable(
     createdAt: timestamps.createdAt,
   },
   (t) => [
-    unique("negotiation_messages_turn_key").on(t.brandId, t.negotiationSupplierId, t.round, t.sender),
+    unique("negotiation_messages_turn_key").on(
+      t.brandId,
+      t.negotiationSupplierId,
+      t.round,
+      t.sender,
+    ),
     unique("negotiation_messages_brand_id_id_key").on(t.brandId, t.id),
     foreignKey({
       name: "negotiation_messages_supplier_fk",

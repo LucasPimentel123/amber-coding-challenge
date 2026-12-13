@@ -16,6 +16,7 @@ import type {
   StartNegotiation,
 } from "../../domain/repositories/negotiation.repository.interface";
 import { INSUFFICIENT_CAPACITY } from "../../domain/rules/capacity";
+import type { Outcome } from "../../domain/rules/recommendation";
 import {
   SUPPLIER_PROFILES,
   supplierName,
@@ -173,18 +174,40 @@ export default class DrizzleNegotiationRepository implements NegotiationReposito
     });
   }
 
-  complete(key: NegotiationKey & { justification: string | null }) {
+  recordFinish(key: NegotiationKey & { justification: string }) {
     return this.database.run({
       brandId: key.brandId,
       work: async (tx) => {
         await tx
           .update(negotiations)
+          .set({ finishJustification: key.justification })
+          .where(and(byNegotiation(key), eq(negotiations.status, "running")));
+      },
+    });
+  }
+
+  complete(key: NegotiationKey & Outcome) {
+    const { recommendedOfferId, ...recommendation } = key.recommendation;
+    return this.database.run({
+      brandId: key.brandId,
+      work: async (tx) => {
+        const [completed] = await tx
+          .update(negotiations)
           .set({
             status: "completed",
             completedAt: sql`now()`,
-            finishJustification: key.justification,
+            recommendedOfferId,
+            recommendation,
           })
-          .where(and(byNegotiation(key), eq(negotiations.status, "running")));
+          .where(and(byNegotiation(key), eq(negotiations.status, "running")))
+          .returning({ id: negotiations.id });
+        if (!completed) return;
+        for (const { offerId, ineligibilityReasons } of key.assessments) {
+          await tx
+            .update(offers)
+            .set({ ineligibilityReasons })
+            .where(and(eq(offers.brandId, key.brandId), eq(offers.id, offerId)));
+        }
       },
     });
   }

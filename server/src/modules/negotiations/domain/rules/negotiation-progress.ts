@@ -12,7 +12,12 @@ export function nextAction({
   maxRounds,
   suppliers,
   turns,
-}: Pick<NegotiationState, "currentRound" | "maxRounds" | "suppliers" | "turns">) {
+  finishJustification,
+}: Pick<
+  NegotiationState,
+  "currentRound" | "maxRounds" | "suppliers" | "turns" | "finishJustification"
+>) {
+  if (finishJustification) return { kind: "recommend" } as const;
   const pending = turns.find((turn) => turn.reply === null);
   if (pending) return { kind: "supplier", turn: pending } as const;
 
@@ -23,7 +28,7 @@ export function nextAction({
       !turns.some((turn) => turn.round === currentRound && turn.supplier === supplier),
   );
   const complete = remaining.length === 0;
-  if (complete && currentRound >= maxRounds) return { kind: "complete" } as const;
+  if (complete && currentRound >= maxRounds) return { kind: "recommend" } as const;
   return {
     kind: "brand",
     round: complete ? currentRound + 1 : currentRound,

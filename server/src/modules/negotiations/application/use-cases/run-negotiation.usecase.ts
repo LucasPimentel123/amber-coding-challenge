@@ -24,8 +24,9 @@ export default class RunNegotiationUseCase {
       while (true) {
         const state = await repository.load(key);
         const decision = nextAction(state);
-        if (decision.kind === "complete") {
-          await repository.complete({ ...key, justification: null });
+        if (decision.kind === "recommend") {
+          const outcome = await brandAgent.recommend({ state });
+          await repository.complete({ ...key, ...outcome });
           return;
         }
         if (decision.kind === "supplier") {
@@ -34,8 +35,8 @@ export default class RunNegotiationUseCase {
         }
         const action = await brandAgent.decide({ state, decision });
         if (action.kind === "finish") {
-          await repository.complete({ ...key, justification: action.justification });
-          return;
+          await repository.recordFinish({ ...key, justification: action.justification });
+          continue;
         }
         await repository.recordRequest({ ...key, round: decision.round, ...action.request });
       }

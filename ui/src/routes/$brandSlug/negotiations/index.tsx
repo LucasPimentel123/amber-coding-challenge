@@ -9,9 +9,10 @@ export const Route = createFileRoute("/$brandSlug/negotiations/")({
   search: { middlewares: [stripSearchParams(PAGE_SEARCH_DEFAULTS)] },
   loaderDeps: ({ search }) => ({ page: search.page }),
   loader: ({ context, params, deps }) => {
-    void context.queryClient.prefetchQuery(
-      negotiationsQueryOptions({ brandSlug: params.brandSlug, params: deps }),
-    );
+    void context.queryClient.prefetchQuery({
+      ...negotiationsQueryOptions({ brandSlug: params.brandSlug, params: deps }),
+      staleTime: 0,
+    });
   },
   component: NegotiationsPage,
 });

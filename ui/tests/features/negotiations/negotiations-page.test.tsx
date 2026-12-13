@@ -1,7 +1,10 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { NEGOTIATIONS_PAGE_SIZE } from "@/features/negotiations/negotiations.queries";
+import {
+  type NegotiationCandidate,
+  NEGOTIATIONS_PAGE_SIZE,
+} from "@/features/negotiations/negotiations.queries";
 
 import { brandsHandler } from "../../support/catalog.handlers";
 import { aCandidate, aNegotiationsPage, aWorkspace } from "../../support/negotiations.fixtures";
@@ -75,6 +78,25 @@ describe("Negotiations page", () => {
     expect(failed.getByText("Stopped in round 2")).toBeInTheDocument();
     expect(candidateRow("recommended.xlsx").getByText("Recommendation ready")).toBeInTheDocument();
     expect(candidateRow("none.xlsx").getByText("No eligible offer")).toBeInTheDocument();
+  });
+
+  it("shows a quote confirmed after the list was first opened", async () => {
+    let candidates: NegotiationCandidate[] = [];
+    server.use(
+      brandsHandler(),
+      negotiationsHandler(() => aNegotiationsPage(candidates)),
+    );
+    const { router } = renderApp("/valden/negotiations");
+    await screen.findByRole("heading", { name: "No confirmed quotes for Valden yet" });
+
+    await act(() => router.navigate({ to: "/$brandSlug/orders", params: { brandSlug: "valden" } }));
+    await screen.findByRole("heading", { name: "Orders aren’t available yet" });
+    candidates = [aCandidate()];
+    await act(() =>
+      router.navigate({ to: "/$brandSlug/negotiations", params: { brandSlug: "valden" } }),
+    );
+
+    expect(await screen.findByText(quotation.fileName)).toBeInTheDocument();
   });
 
   it("points to Quotes when the brand has no confirmed quote", async () => {

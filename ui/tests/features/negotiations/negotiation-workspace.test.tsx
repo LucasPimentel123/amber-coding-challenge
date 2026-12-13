@@ -103,6 +103,37 @@ describe("Negotiation workspace", () => {
     NEGOTIATION_POLL_INTERVAL_MS * 6,
   );
 
+  it(
+    "keeps reading when the read that follows an accepted start fails",
+    async () => {
+      let workspace = aWorkspace();
+      let failNextRead = false;
+      const started = aNegotiation({ turns: [aTurn({ supplier: 2, round: 1 })] });
+      server.use(
+        brandsHandler(),
+        workspaceHandler(() => {
+          if (!failNextRead) return workspace;
+          failNextRead = false;
+          return apiErrorResponse({ status: 500, code: "internal_error", message: "Unexpected" });
+        }),
+        startNegotiationHandler(() => {
+          workspace = aWorkspace({ negotiation: started });
+          failNextRead = true;
+          return { id: started.id, status: "ready" };
+        }),
+      );
+      const { user } = renderApp(path);
+
+      await user.click(await screen.findByRole("button", { name: "Start negotiation" }));
+
+      expect(
+        await column("Supplier 2").findByText("Request to supplier 2 in round 1", {}, nextPoll),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Start negotiation" })).not.toBeInTheDocument();
+    },
+    NEGOTIATION_POLL_INTERVAL_MS * 4,
+  );
+
   it("explains a failed run and continues it on retry", async () => {
     const failed = aFailedNegotiation();
     let workspace = aWorkspace({ negotiation: failed });
@@ -154,6 +185,30 @@ describe("Negotiation workspace", () => {
     expect(banner.getByText("Why supplier 3 was not selected.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Review purchase order" })).not.toBeInTheDocument();
     expect(column("Supplier 3").getByText("Not eligible")).toBeInTheDocument();
+  });
+
+  it("does not blame mandatory requirements the buyer never set", async () => {
+    const negotiation = aCompletedNegotiation({ hasWinner: false });
+    const recommendation = negotiation.recommendation && {
+      ...negotiation.recommendation,
+      mandatoryConstraints: {
+        maxLeadTimeDays: null,
+        maxTotalPrice: null,
+        maxUpfrontPaymentPercent: null,
+        minQualityRating: null,
+      },
+    };
+    server.use(
+      brandsHandler(),
+      workspaceHandler(() => aWorkspace({ negotiation: { ...negotiation, recommendation } })),
+    );
+    renderApp(path);
+
+    const banner = within(await screen.findByRole("region", { name: "Recommendation" }));
+    expect(
+      banner.getByRole("heading", { name: "No offer qualifies for this order" }),
+    ).toBeInTheDocument();
+    expect(banner.getByText(/^None\./)).toBeInTheDocument();
   });
 
   it.each([

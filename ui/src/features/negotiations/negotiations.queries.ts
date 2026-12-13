@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryState, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
 
 import { brandKeys, keepPreviousDataOfBrand } from "@/features/brands/brands.queries";
@@ -53,6 +53,13 @@ function hasNegotiationInProgress(page: NegotiationsPage | undefined) {
   );
 }
 
+function shouldKeepReading({ data, status }: Pick<QueryState<Workspace>, "data" | "status">) {
+  if (!data) return false;
+  const lastReadFailed = status === "error";
+  const isRunning = data.negotiation !== null && isInProgress(data.negotiation.status);
+  return isRunning || lastReadFailed;
+}
+
 export function negotiationsQueryOptions({ brandSlug, params }: NegotiationsListInput) {
   return queryOptions({
     queryKey: negotiationKeys.list({ brandSlug, params }),
@@ -74,10 +81,8 @@ export function workspaceQueryOptions({ brandSlug, quotationId }: WorkspaceInput
     queryKey: negotiationKeys.workspace({ brandSlug, quotationId }),
     queryFn: async () =>
       (await request(workspaceEndpoint.$get({ param: { brandSlug, quotationId } }))).data,
-    refetchInterval: (query) => {
-      const negotiation = query.state.data?.negotiation;
-      return negotiation && isInProgress(negotiation.status) ? NEGOTIATION_POLL_INTERVAL_MS : false;
-    },
+    refetchInterval: (query) =>
+      shouldKeepReading(query.state) ? NEGOTIATION_POLL_INTERVAL_MS : false,
   });
 }
 

@@ -59,7 +59,9 @@ export function RecommendationBanner({
                 No eligible offer
               </Badge>
               <h2 className="text-lg font-semibold tracking-tight">
-                No offer meets everything you marked as mandatory
+                {constraints.length > 0
+                  ? "No offer meets everything you marked as mandatory"
+                  : "No offer qualifies for this order"}
               </h2>
             </>
           )}

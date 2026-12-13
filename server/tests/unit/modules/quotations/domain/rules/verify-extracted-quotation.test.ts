@@ -157,6 +157,84 @@ describe("verifyExtractedQuotation", () => {
   });
 });
 
+describe("numeric evidence", () => {
+  it("uses the declared locale on each row, including when the proposed magnitude is wrong", () => {
+    const prices = worksheet("Prices", [
+      cell("D1", "Number format"),
+      cell("B2", "1.000"), cell("C2", "8,50"), cell("D2", "pt-BR"),
+      cell("B3", "1.000"), cell("C3", "8.50"), cell("D3", "en-US"),
+      cell("B4", "1 000"), cell("C4", "9,50"), cell("D4", "fr-FR"),
+    ]);
+    const [offer] = verify([prices], [scenario([
+      line({ quantity: field("1000", "B2"), unitPrice: field("8.5", "C2") }),
+      line({ quantity: field("1", "B3"), unitPrice: field("8.5", "C3") }),
+      line({ quantity: field("1000", "B4"), unitPrice: field("9.5", "C4") }),
+      line({ quantity: field("1", "B2") }),
+      line({ quantity: field("1000", "B3") }),
+    ])]).scenarios;
+    expect(offer.lines).toMatchObject([
+      { quantity: "1000", unitPrice: "8.5", issues: [] },
+      { quantity: "1", unitPrice: "8.5", issues: [] },
+      { quantity: "1000", unitPrice: "9.5", issues: [] },
+      { quantity: null, issues: [{ code: "source_value_mismatch" }] },
+      { quantity: null, issues: [{ code: "source_value_mismatch" }] },
+    ]);
+  });
+
+  it("infers separators only within a contiguous column with consistent evidence", () => {
+    const prices = worksheet("Prices", [
+      cell("A1", "9,50"), cell("B1", "9.50"),
+      cell("A2", "1.250"), cell("B2", "1.250"),
+      cell("A3", "10,00"), cell("B3", "10,00"),
+      cell("A5", "1.250"),
+    ]);
+    const [offer] = verify([prices], [scenario([
+      line({ unitPrice: field("1250", "A2") }),
+      line({ unitPrice: field("1.25", "A2") }),
+      line({ unitPrice: field("1250", "B2") }),
+      line({ unitPrice: field("1.25", "A5") }),
+    ])]).scenarios;
+    expect(offer.lines.map(({ unitPrice }) => unitPrice)).toEqual(["1250", null, null, null]);
+  });
+
+  it("does not treat a later SKU as a locale below a separate table", () => {
+    const prices = worksheet("Prices", [
+      cell("A1", "Locale"),
+      cell("A2", "pt-BR"),
+      cell("A4", "SKU"),
+      cell("A5", "EN-US"),
+      cell("B5", "1.000"),
+    ]);
+    const item = line({ quotedSku: field("EN-US", "A5"), quantity: field("1", "B5") });
+    const [offer] = verify([prices], [scenario([item])]).scenarios;
+    expect(offer.lines[0]).toMatchObject({
+      quotedSku: "EN-US",
+      quantity: null,
+      issues: [{ field: "quantity", code: "source_value_mismatch" }],
+    });
+  });
+
+  it("requires an independently verified total to resolve an ambiguous tier", () => {
+    const prices = worksheet("Prices", [
+      cell("A1", "1,000 pcs"), cell("B2", "8.50"), cell("C2", "8500"),
+    ]);
+    const tier = line({
+      quantity: field("1000", "A1"),
+      unitPrice: field("8.5", "B2"),
+      quotedTotal: field("8500", "C2"),
+    });
+    const [offer] = verify([prices], [scenario([
+      tier,
+      { ...tier, quantity: field("1", "A1") },
+      { ...tier, quotedTotal: field("8.5", "C2") },
+      { ...tier, quotedTotal: null },
+      { ...tier, quantity: field("1", "A1"), quotedTotal: field("8.5", "B2") },
+      { ...tier, quantity: field("100", "A1"), unitPrice: field("85", "B2") },
+    ])]).scenarios;
+    expect(offer.lines.map(({ quantity }) => quantity)).toEqual(["1000", null, null, null, null, null]);
+  });
+});
+
 describe("row coverage", () => {
   const prices = worksheet("Prices", [
     cell("B1", "Price - Qty 1000"),
@@ -172,6 +250,42 @@ describe("row coverage", () => {
   ]);
   const first = line({ quotedSku: field("ABC", "A9"), quantity: field("1000", "B1") });
   const last = line({ description: field("Last", "C15") });
+
+  it("excludes verified card details but keeps an uncited SKU and rejected evidence", () => {
+    const cards = worksheet("Prices", [
+      cell("B2", "S"), cell("B3", "Navy shirt"), cell("B4", "100 pcs"),
+      cell("B5", "USD 8.50"), cell("B6", "M"), cell("B7", "L"),
+    ]);
+    const start = line({
+      quotedSku: field("S", "B2"),
+      description: field("Navy shirt", "B3"),
+      quantity: field("100", "B4"),
+      unitPrice: field("8.5", "B5"),
+      quotedTotal: field("850", "B6"),
+    });
+    const end = line({ quotedSku: field("L", "B7") });
+    const [offer] = verify([cards], [scenario([start, end])]).scenarios;
+    expect(offer.issues).toMatchObject([
+      { code: "possible_skipped_row", cells: [{ sheet: "Prices", cell: "B6" }] },
+    ]);
+  });
+
+  it("keeps incomplete and total-like SKUs between pages of the same table", () => {
+    const pages = worksheet("Prices", [
+      cell("A1", "Ref"), cell("B1", "Amount"),
+      cell("A2", "S"), cell("B2", "12"),
+      cell("A3", "Subtotal"), { ...cell("B3", "12"), formula: "SUM(B2:B2)" },
+      cell("A4", "Page 2 of 2"),
+      cell("A5", "Ref"), cell("B5", "Amount"),
+      cell("A6", "Subtotal-XL"), cell("A7", "M"),
+      cell("A8", "L"),
+    ]);
+    const [offer] = verify([pages], [scenario([
+      line({ quotedSku: field("S", "A2") }),
+      line({ quotedSku: field("L", "A8") }),
+    ])]).scenarios;
+    expect(offer.issues.map(({ cells }) => cells[0].cell)).toEqual(["A6", "A7"]);
+  });
 
   it("flags only internal gaps with identifiers, once per row, without adding products", () => {
     const [offer] = verify([prices], [scenario([first, last])]).scenarios;

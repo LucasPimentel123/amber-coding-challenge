@@ -50,7 +50,7 @@ describe("Orders page", () => {
     expect(row.getByText("Ready to execute")).toBeInTheDocument();
     expect(row.getByText("2,400 units · 2 products")).toBeInTheDocument();
 
-    await user.click(row.getByRole("link", { name: `Review ${reference}` }));
+    await user.click(row.getByText(reference));
     const review = await findDrawer();
 
     expect(

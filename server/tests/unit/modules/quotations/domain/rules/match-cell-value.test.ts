@@ -43,6 +43,14 @@ const examples: [QuotationField, Cell, string, string][] = [
   ["paymentTerms", text("Payment terms: 30/70"), "30/70", "70"],
   ["quantity", text("Unit FOB Price - Qty 1000"), "1000", "100"],
   ["quantity", text("Qty 1,000.25 pcs"), "1000.25", "1000"],
+  ["unitPrice", text("8,50"), "8.5", "850"],
+  ["unitPrice", text("1.250,50 EUR"), "1250.5", "1.25"],
+  ["unitPrice", text("1 250,50"), "1250.5", "250.5"],
+  ["quotedTotal", text("−€ 1.234.567,89"), "-1234567.89", "1234567.89"],
+  ["discountPercent", text("2,5%"), "2.5", "25"],
+  ["quantity", text("0,125"), "0.125", "125"],
+  ["quantity", numeric(1, "1.000", "0.000"), "1", "1000"],
+  ["quantity", numeric(1000, "1.000", "#,##0"), "1000", "1"],
   ["quantity", text("Qty 1\u00a0000"), "1000", "0"],
   ["quantity", text("Qty 1\u202f250\u202f000"), "1250000", "250"],
   ["unitPrice", text("1 250.00 USD"), "1250", "1"],
@@ -65,6 +73,18 @@ const examples: [QuotationField, Cell, string, string][] = [
 ];
 
 describe("matchesCellValue", () => {
+  it.each([
+    ["1.000", "1"],
+    ["1.000", "1000"],
+    ["1,000", "1"],
+    ["1,000", "1000"],
+    ["1.234,56.7", "1234.567"],
+    ["1.234 567,89", "1234567.89"],
+    ["12,34,56", "123456"],
+  ])("rejects ambiguous or invalid %s as evidence for %s", (source, value) => {
+    expect(matchesCellValue({ field: "unitPrice", value, sources: [text(source)] })).toBe(false);
+  });
+
   it.each(examples)("verifies %s against %o", (field, source, valid, invalid) => {
     expect(matchesCellValue({ field, value: valid, sources: [source] })).toBe(true);
     expect(matchesCellValue({ field, value: invalid, sources: [source] })).toBe(false);

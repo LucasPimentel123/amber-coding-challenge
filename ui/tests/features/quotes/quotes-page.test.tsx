@@ -356,7 +356,7 @@ describe("Quotes page", () => {
     );
     const { router, user } = renderApp("/valden/quotes");
 
-    await user.click(await screen.findByRole("link", { name: `Open ${ready.fileName}` }));
+    await user.click(await screen.findByText(ready.fileName));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/valden/quotes/${ready.id}`));
     expect(await screen.findByRole("complementary", { name: "Quote review" })).toBeInTheDocument();

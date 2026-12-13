@@ -14,7 +14,8 @@ export function matchesCellValue({
   field,
   value,
   sources,
-}: SourceComparison & { field: QuotationField }): boolean {
+  confirmedByTotal = false,
+}: SourceComparison & { field: QuotationField; confirmedByTotal?: boolean }): boolean {
   if (!sources.length || !value.trim()) return false;
   const everySource = (matches: (input: CellComparison) => boolean) =>
     sources.every((cell) => matches({ cell, value }));
@@ -23,6 +24,7 @@ export function matchesCellValue({
     case "quotedSku":
       return everySource(matchesSku);
     case "quantity":
+      return everySource(({ cell, value }) => matchesDecimal({ cell, value, confirmedByTotal }));
     case "unitPrice":
     case "quotedTotal":
       return everySource(matchesDecimal);

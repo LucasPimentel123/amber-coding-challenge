@@ -8,7 +8,7 @@ import {
 
 import { brandsHandler } from "../../support/catalog.handlers";
 import { aCandidate, aNegotiationsPage, aWorkspace } from "../../support/negotiations.fixtures";
-import { negotiationsHandler } from "../../support/negotiations.handlers";
+import { negotiationsHandler, workspaceHandler } from "../../support/negotiations.handlers";
 import { anOrdersPage } from "../../support/orders.fixtures";
 import { ordersHandler } from "../../support/orders.handlers";
 import { renderApp } from "../../support/render-app";
@@ -22,15 +22,10 @@ const summary = {
   recommendedOfferId: null,
 };
 
-function candidateRow(fileName: string) {
-  const table = within(screen.getByRole("region", { name: "Negotiations" })).getByRole("table");
-  const row = within(table)
-    .getAllByRole("row")
-    .find((candidate) => within(candidate).queryByText(fileName));
-  if (!row) {
-    throw new Error(`No row for ${fileName}`);
-  }
-  return within(row);
+function candidateLink(fileName: string) {
+  return screen.getByRole("link", {
+    name: (name) => name.startsWith(`Open negotiation for ${fileName} `),
+  });
 }
 
 function aCandidateNamed(
@@ -63,7 +58,8 @@ describe("Negotiations page", () => {
     renderApp("/valden/negotiations");
 
     await screen.findByText(quotation.fileName);
-    const notStarted = candidateRow(quotation.fileName);
+    const link = candidateLink(quotation.fileName);
+    const notStarted = within(link);
     expect(requests).toEqual([
       { brandSlug: "valden", page: "1", pageSize: String(NEGOTIATIONS_PAGE_SIZE) },
     ]);
@@ -71,15 +67,33 @@ describe("Negotiations page", () => {
     expect(notStarted.getByText("4 lines · 2,400 units")).toBeInTheDocument();
     expect(notStarted.getByText("$48,000.00")).toBeInTheDocument();
     expect(notStarted.getByText("Not started")).toBeInTheDocument();
-    expect(
-      notStarted.getByRole("link", { name: `Open negotiation for ${quotation.fileName}` }),
-    ).toHaveAttribute("href", `/valden/negotiations/${quotation.id}`);
+    expect(link).toHaveTextContent(quotation.fileName);
+    expect(link).toHaveAttribute("href", `/valden/negotiations/${quotation.id}`);
 
-    const failed = candidateRow("failed.xlsx");
+    const failed = within(candidateLink("failed.xlsx"));
     expect(failed.getByText("Negotiation failed")).toBeInTheDocument();
     expect(failed.getByText("Stopped in round 2")).toBeInTheDocument();
-    expect(candidateRow("recommended.xlsx").getByText("Recommendation ready")).toBeInTheDocument();
-    expect(candidateRow("none.xlsx").getByText("No eligible offer")).toBeInTheDocument();
+    expect(candidateLink("recommended.xlsx")).toHaveTextContent("Recommendation ready");
+    expect(candidateLink("none.xlsx")).toHaveTextContent("No eligible offer");
+  });
+
+  it("opens the workspace from anywhere in the link and supports keyboard navigation", async () => {
+    server.use(
+      brandsHandler(),
+      negotiationsHandler(() => aNegotiationsPage([aCandidate()])),
+      workspaceHandler(() => aWorkspace()),
+    );
+    const { user } = renderApp("/valden/negotiations");
+
+    await user.click(await screen.findByText("$48,000.00"));
+    expect(await screen.findByRole("heading", { name: quotation.fileName })).toBeInTheDocument();
+
+    const workspace = within(screen.getByRole("main"));
+    await user.click(workspace.getByRole("link", { name: "Negotiations" }));
+    await screen.findByRole("region", { name: "Negotiations" });
+    candidateLink(quotation.fileName).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { name: quotation.fileName })).toBeInTheDocument();
   });
 
   it("shows a quote confirmed after the list was first opened", async () => {

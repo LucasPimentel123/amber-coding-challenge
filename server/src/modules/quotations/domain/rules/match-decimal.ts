@@ -1,13 +1,12 @@
 import type { CellComparison } from "../types/verified-quotation";
 import type { Cell } from "../types/workbook";
+import { parseNumberText } from "./number-context";
 
 const PERCENT_SHIFT = 2;
 const FORMULA_RELATIVE_TOLERANCE = 1e-12;
 const MAX_FORMULA_DIFFERENCE = 1e-6;
 // Capture the entire signed number so "1 250.00" cannot match "250" on its own.
 const NUMBER_CANDIDATE = /[+-]?\d+(?:[., ]\d+)*/g;
-// After 1–3 digits, each group needs three digits and the same separator (\1).
-const GROUPED_INTEGER = /^\d{1,3}([, ])\d{3}(?:\1\d{3})*$/;
 
 export function matchesDiscount({ cell, value }: CellComparison): boolean {
   const shift = isPercentage({ cell }) ? PERCENT_SHIFT : 0;
@@ -24,9 +23,17 @@ export function matchesDecimal({
   cell,
   value,
   shift = 0,
-}: CellComparison & { shift?: number }): boolean {
+  confirmedByTotal = false,
+}: CellComparison & { shift?: number; confirmedByTotal?: boolean }): boolean {
   const expected = canonicalDecimal({ value });
-  if (cell.kind === "string") return containsDecimal({ text: cell.value, expected });
+  if (cell.kind === "string") {
+    return containsDecimal({
+      text: cell.value,
+      expected,
+      decimal: cell.decimalSeparator,
+      corroborated: confirmedByTotal,
+    });
+  }
   if (cell.kind !== "number") return false;
   if (canonicalDecimal({ value: String(cell.value), shift }) === expected) return true;
   if (!cell.formula) return false;
@@ -48,7 +55,7 @@ function matchesDisplayedResult({
 }): boolean {
   const difference = Math.abs(result - Number(value));
   const tolerance = Math.min(FORMULA_RELATIVE_TOLERANCE * Math.abs(result), MAX_FORMULA_DIFFERENCE);
-  return difference <= tolerance && containsDecimal({ text, expected });
+  return difference <= tolerance && containsDecimal({ text, expected, corroborated: true });
 }
 
 function normalizeNumericText({ text }: { text: string }): string {
@@ -60,14 +67,27 @@ function normalizeNumericText({ text }: { text: string }): string {
     .replace(/([+-])\s*\p{Sc}\s*(?=\d)/gu, "$1");
 }
 
-function containsDecimal({ text, expected }: { text: string; expected: string }): boolean {
+function containsDecimal({
+  text,
+  expected,
+  decimal,
+  corroborated = false,
+}: {
+  text: string;
+  expected: string;
+  decimal?: "." | ",";
+  corroborated?: boolean;
+}): boolean {
   const source = normalizeNumericText({ text });
   for (const match of source.matchAll(NUMBER_CANDIDATE)) {
     const token = match[0];
     if (!isStandaloneNumber({ source, start: match.index, end: match.index + token.length }))
       continue;
-    const value = ungroupDecimal({ token });
-    if (value !== null && canonicalDecimal({ value }) === expected) return true;
+    const dot = decimal === "," ? null : parseNumberText({ token, decimal: "." });
+    const comma = decimal === "." ? null : parseNumberText({ token, decimal: "," });
+    if (dot !== null && comma !== null && dot !== comma && !corroborated) continue;
+    if ([dot, comma].some((value) => value !== null && canonicalDecimal({ value }) === expected))
+      return true;
   }
   return false;
 }
@@ -87,17 +107,6 @@ function isStandaloneNumber({
   if (/[\p{L}\d.,/+-]/u.test(before) || /[/+-]/.test(after)) return false;
   // An exponent immediately after the token makes "1" only part of "1e-3".
   return !/^[Ee][+-]?\d/.test(source.slice(end));
-}
-
-function ungroupDecimal({ token }: { token: string }): string | null {
-  // Exclude the optional leading sign while checking the digit groups.
-  const unsigned = token.replace(/^[+-]/, "");
-  const [whole, fraction, extra] = unsigned.split(".");
-  // Only the integer part can have separators. Fractional digits must be contiguous.
-  if (extra !== undefined || (fraction && !/^\d+$/.test(fraction))) return null;
-  if (!/^\d+$/.test(whole) && !GROUPED_INTEGER.test(whole)) return null;
-  // Drop grouping marks and an explicit plus, preserving the minus and decimal point.
-  return token.replace(/[, +]/g, "");
 }
 
 function canonicalDecimal({ value, shift = 0 }: { value: string; shift?: number }): string {

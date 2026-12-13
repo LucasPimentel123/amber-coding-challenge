@@ -36,12 +36,15 @@ export function checkAmounts({ scenario }: { scenario: VerifiedScenario }) {
   return { lines, issues };
 }
 
-interface LineAmount {
-  line: VerifiedLine;
+interface LineAmount<Line = VerifiedLine> {
+  line: Line;
   quantity: BigNumber | null;
 }
 
-function lineTotal({ line, quantity }: LineAmount): BigNumber | null {
+export function lineTotal({
+  line,
+  quantity,
+}: LineAmount<Omit<VerifiedLine, "quantity">>): BigNumber | null {
   if (quantity === null || line.unitPrice === null) return null;
   if (line.issues.some((issue) => issue.field === "discountPercent")) return null;
   const discount = new BigNumber(line.discountPercent ?? 0).shiftedBy(-PERCENT_SCALE);

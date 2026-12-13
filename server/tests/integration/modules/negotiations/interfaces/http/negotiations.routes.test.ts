@@ -1,131 +1,23 @@
-import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
-import { createApp } from "../../../../../../src/app";
-import DrizzleNegotiationRepository from "../../../../../../src/modules/negotiations/infrastructure/database/negotiation.repository";
 import { db } from "../../../../../../src/shared/infrastructure/database";
-import BrandScopedDatabase from "../../../../../../src/shared/infrastructure/database/brand-scoped-database";
 import {
   negotiationMessages,
   offers,
-  quotes,
 } from "../../../../../../src/shared/infrastructure/database/schema";
+import { createBrand } from "../../../../__factories__/catalog.factories";
 import {
-  createBrand,
-  createProduct,
-  createVariant,
-} from "../../../../__factories__/catalog.factories";
-import {
-  createQuote,
-  createQuoteLine,
-  createQuoteScenario,
-} from "../../../../__factories__/quotations.factories";
-import FakeLlmService from "../../../../__fakes__/llm.fakes";
-
-const note = "Prefer delivery within 30 days. Keep our budget private.";
-const finish = {
-  name: "finishNegotiation",
-  arguments: { justification: "No further concessions expected." },
-};
-const contact = (supplierId: number) => ({
-  name: "negotiateWithSupplier",
-  arguments: {
-    supplierId,
-    strategy: `Private strategy for ${supplierId}`,
-    message: `Request for ${supplierId}`,
-  },
-});
-const reply = (supplier: number, quantity = 100) => ({
-  message: `Reply from ${supplier}`,
-  offer: {
-    markupPercent: "10",
-    paymentTerms: "40/60",
-    leadTimeDays: 35,
-    quantities: [{ lineId: 1, quantity }],
-  },
-});
-const round = (number: number, order: number[]) =>
-  order.flatMap((id) => [contact(id), reply(id, id === 2 && number >= 2 ? 60 : 100)]);
-
-function recommend(winner: number | null, deadline?: number) {
-  return ({ input }: { input: string }) => {
-    const { offers }: { offers: { supplier: number; offerId: string; latest: boolean }[] } =
-      JSON.parse(input);
-    const latest = offers.filter((item) => item.latest);
-    return {
-      mandatoryConstraints: {
-        maxLeadTimeDays: deadline ? { value: deadline, source: `within ${deadline} days` } : null,
-        maxUpfrontPaymentPercent: null,
-        maxTotalPrice: null,
-        minQualityRating: null,
-      },
-      recommendedOfferId: latest.find((item) => item.supplier === winner)?.offerId ?? null,
-      justification: winner ? "Best fit for the buyer." : "No supplier meets the deadline.",
-      alternatives: latest
-        .filter((item) => item.supplier !== winner)
-        .map(({ offerId }) => ({ offerId, explanation: "Less suitable for the order." })),
-    };
-  };
-}
+  contact,
+  finish,
+  note,
+  recommend,
+  reply,
+  round,
+  setupNegotiation as setup,
+} from "../../../../__factories__/negotiations.factories";
+import { createQuote } from "../../../../__factories__/quotations.factories";
 
 function createUnconfirmedQuote({ brandId }: { brandId: string }) {
   return createQuote({ brandId, status: "extracted", originalFile: Buffer.from("unconfirmed") });
-}
-
-async function setup(answers: unknown[]) {
-  const llm = new FakeLlmService({ answers });
-  const server = createApp({ llm });
-  const { id: brandId, slug } = await createBrand();
-  const product = await createProduct(brandId);
-  const variant = await createVariant(brandId, product.id);
-  const { id: quoteId } = await createQuote({ brandId, status: "extracted" });
-  const { id: scenarioId } = await createQuoteScenario({
-    brandId,
-    quoteId,
-    currency: "EUR",
-    reviewedCurrency: "USD",
-    reviewedLeadTime: "50 days",
-    reviewedPaymentTerms: "33/33/33",
-  });
-  await createQuoteLine({
-    brandId,
-    scenarioId,
-    productVariantId: variant.id,
-    quantity: "50",
-    reviewedQuantity: "100",
-    unitPrice: "20",
-    reviewedUnitPrice: "10",
-    discountPercent: "10",
-    reviewedDiscountPercent: "5",
-  });
-  await db
-    .update(quotes)
-    .set({ confirmedScenarioId: scenarioId, confirmedAt: new Date() })
-    .where(eq(quotes.id, quoteId));
-  const path = `/api/brands/${slug}/negotiations`;
-  const request = async (url: string, init?: RequestInit) => {
-    const response = await server.app.request(url, init);
-    return { status: response.status, ...(await response.json()) };
-  };
-  const input = { scenarioId, buyerInstructions: note };
-  const start = ({ buyerInstructions }: { buyerInstructions?: string } = input) =>
-    request(path, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ scenarioId, buyerInstructions }),
-    });
-  const repository = new DrizzleNegotiationRepository(new BrandScopedDatabase(db));
-  const workspace = `/api/brands/${slug}/quotations/${quoteId}/negotiation`;
-  return {
-    ...server,
-    start,
-    path,
-    workspace,
-    request,
-    llm,
-    repository,
-    quoteId,
-    key: { brandId, ...input },
-  };
 }
 
 it("treats a whitespace-only note as omitted on the first request and subsequent starts", async () => {

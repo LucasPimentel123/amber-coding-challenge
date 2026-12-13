@@ -405,6 +405,12 @@ as the recommendation. A unique key allows one order per brand and negotiation. 
 there is no draft. On startup the API also prepares missing drafts for eligible winners from
 before this change. Existing issued orders keep their original issue time.
 
+The `negotiations` module defines the `NegotiationOrders` interface. At startup, `app.ts` injects
+the implementation from `purchase-orders`, keeping imports in one direction. The negotiation
+repository passes its open transaction to `prepareDraft` so a failure to save the draft also
+rolls back the recommendation. The workspace uses `findOrderForNegotiation` through the same
+interface to read the order ID and status.
+
 The quotation describes the offer. From the draft onward, `purchase_orders` and `purchase_order_lines` are
 the source of truth for the agreed terms, including supplier and item labels, prices, discounts
 and totals. References to the negotiation, offer and variants preserve traceability. Later reads

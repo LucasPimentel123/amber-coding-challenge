@@ -61,7 +61,15 @@ docker compose run --rm --no-deps --build \
   server bun run test:evals quotation-extraction
 ```
 
-Omit `quotation-extraction` to include the provider smoke test. CI needs neither the samples nor a key.
+Run the [Brand Agent evals](server/tests/evals/modules/negotiations/README.md) with synthetic
+negotiation data and no workbook mount.
+
+```bash
+docker compose run --rm --no-deps --build server bun run test:evals modules/negotiations
+```
+
+Omit the filter in the quotation command to run all evals, including the provider smoke test.
+CI needs neither the samples nor a key.
 On every pull request, [GitHub Actions](.github/workflows/ci.yml) type-checks the server and UI,
 builds the UI, and runs the UI tests, server unit tests and integration tests against Postgres 17.
 

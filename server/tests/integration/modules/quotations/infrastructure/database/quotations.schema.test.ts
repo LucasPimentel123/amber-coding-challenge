@@ -41,7 +41,9 @@ describe("quote uploads", () => {
     const quote = await createQuote({ brandId });
     const update = db.update(quotes).set({ status: sql`'unknown'` }).where(eq(quotes.id, quote.id));
 
-    await expect(update).rejects.toMatchObject({ cause: { constraint_name: "quotes_status_check" } });
+    await expect(update).rejects.toMatchObject({
+      cause: { constraint_name: "quotes_allowed_status_check" },
+    });
   });
 
   it.each([
@@ -187,4 +189,14 @@ describe("quotation constraints", () => {
       createQuoteLine({ brandId: solenne.id, scenarioId: scenario.id }),
     ).rejects.toMatchObject({ cause: { constraint_name: "quote_lines_scenario_fk" } });
   });
+});
+
+it("allows fileless negotiated quotes while still requiring the XLSX for uploads", async () => {
+  const { id: brandId } = await createBrand();
+  const negotiated = { brandId, status: "negotiated" } as const;
+  const saved = await db.insert(quotes).values([negotiated, negotiated]).returning();
+  expect(saved).toHaveLength(2);
+  const violation = { cause: { constraint_name: "quotes_file_check" } };
+  await expect(createQuote(negotiated)).rejects.toMatchObject(violation);
+  await expect(db.insert(quotes).values({ brandId, status: "extracted" })).rejects.toMatchObject(violation);
 });

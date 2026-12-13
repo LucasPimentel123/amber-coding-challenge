@@ -67,10 +67,10 @@ any foreign key, because other tables reference `product_variants.id`.
 Three facts about this project shaped the choice:
 
 - Most of the business rules in the roadmap are deterministic (SKU matching, offer validation,
-  negotiation turns and termination, eligibility and ranking, PO totals), but they are surrounded by
+  negotiation turns and termination, eligibility, PO totals), but they are surrounded by
   non-deterministic or external I/O: LLM agents, a messy XLSX file, Postgres.
-- The volatile side is the AI. The LLM provider and the orchestration are still open, while Postgres
-  and Drizzle are settled. The abstraction effort should go where change is expected.
+- The LLM provider may change. The negotiation loop (009) uses the same provider interface as
+  quotation extraction, keeping the OpenAI SDK in infrastructure.
 - The challenge ends with an interview that walks through the code.
 
 ### Decision
@@ -82,8 +82,8 @@ Three facts about this project shaped the choice:
   tested without mocks. Modules inject repositories and external adapters. A simple read can use
   an injected query function directly, with the same brand isolation as other operations.
 - **AI proposes, the domain decides.** LLM output is treated as untrusted input and goes through a
-  domain rule before it becomes state. The 60% capacity limit, for example, is enforced by a rule and
-  not by a prompt, and the ranking is computed while the LLM only writes the explanation.
+  domain rule before it becomes state. The domain enforces the 60% capacity limit and validates
+  the Brand Agent's choice against eligible offers (010).
 - **Dependency injection by hand.** One `<module>.module.ts` per module builds every instance once,
   and `app.ts` mounts the modules.
 - **Hono RPC for the UI.** Routes are chained Hono apps with inline handlers, so the UI client is
@@ -304,3 +304,124 @@ The model call runs outside a transaction. Verified fields, issues, scenarios, l
 final status commit together.
 An interruption after a model call can repeat that call on restart. Multiple API instances would
 need a shared job claim before running extraction.
+
+## 007. Negotiate one confirmed quotation scenario (V3, #37)
+
+The buyer chooses and confirms one scenario from the uploaded quotation. Its products, quantities
+and commercial terms, including the buyer's corrections, form the baseline for the negotiation.
+The other scenarios stay on file.
+
+For example, `quotation_2.xlsx` quotes the same products at 1,000 and 5,000 units each. A lower
+unit price at 5,000 units says little about whether the buyer needs the extra 4,000. Negotiating
+across the whole quotation would ask the Brand Agent to decide how much to buy without demand
+forecasts, inventory levels or a purchasing budget.
+
+Leaving that decision with the buyer avoids unnecessary complexity and keeps the focus on what
+we consider the most important part of the challenge — how the Brand Agent negotiates with
+suppliers, adapts when capacity changes and explains its recommendation for the same basket.
+
+## 008. Let the agents choose how to negotiate (V3, #37 and #38)
+
+Within the round limit, the Brand Agent decides what to ask each supplier for and how to respond
+to counteroffers. Each supplier chooses its opening terms, which concessions to make and when to
+hold firm. Leaving those choices open lets us see how the buyer's instructions and a change in
+capacity affect the conversation. A fixed discount schedule would decide much of the outcome
+before the agents exchanged a message.
+
+We interpret the challenge's lead times and payment terms as the most favorable terms each
+supplier can offer the buyer. Supplier 2 can open at 40 days and negotiate down to 25. Supplier 3
+requires 100% upfront, so it has no room to concede on payment. Quality ratings stay fixed.
+
+The challenge gives relative price positions. To vary how much room each supplier has to negotiate,
+we draw one price floor multiplier per supplier when the negotiation starts. We apply it to each
+confirmed net unit price. The [supplier profiles](src/modules/negotiations/domain/rules/supplier-profiles.ts)
+use 82–88% for Supplier 1, 108–114% for Supplier 2 and 95–101% for Supplier 3. These ranges are
+simulation choices. They preserve the order of the price floors while leaving actual offers open.
+We save the draw with the supplier so later rounds, retries and restarts use the same limits.
+
+Only the supplier's own prompt receives its private limits. The supplier returns one nonnegative
+markup over its private unit prices. Zero quotes the floor. A supplier can give a discount by
+reducing a previous markup. A negative markup is invalid model output and gets one correction
+attempt before any offer is saved.
+
+Amber validates offers against the confirmed basket and reported capacity. The final assessment
+also applies the buyer's constraints. Checking how well suppliers respect their private lead time
+and payment limits belongs in simulation evals. These limits stay out of the recommendation.
+
+Supplier 2 reports a drop from 100% to 60% capacity when the brand contacts it
+in round two. The brand can contact suppliers in any order and learns of the change from that reply.
+We round down once across the whole basket. The new capacity, reply, partial offer and reassessment
+of earlier offers commit together. A retry before that commit uses the same limit privately.
+We keep the original messages and quoted terms. The message round and `capacityChangedAt`
+identify which offers predate the change. `ineligibilityReasons` describes the current assessment.
+When explaining a first-round offer, exclude the later capacity restriction from its original
+assessment and keep any independent reasons, such as a missed deadline.
+
+## 009. Negotiation orchestration and recovery (V3, #38)
+
+The Brand Agent calls one tool at a time so each reply can inform its next request, even within
+the same round. It chooses whom to contact and what to ask for. The domain determines which
+suppliers remain available and when the brand can finish. Supplier 1's baseline counts as its
+first offer. After two complete rounds the brand can explain why it is stopping or commit to
+a third round. Completing round three ends the negotiation automatically.
+
+With two tools and at most eight supplier interactions, a TypeScript loop over `LlmService`
+keeps the control flow small. Postgres already stores the history needed to resume. Using
+LangGraph checkpoints would add another copy of execution state to keep in sync with the offers.
+
+The API runs negotiations in the background on a dedicated promise chain, following the
+single-instance pattern from 006. On startup it requeues `ready` and `running` negotiations
+for each brand. Failed negotiations require an explicit retry. Multiple API instances would
+need a shared job claim.
+
+The brand's message and private strategy commit before the supplier call. A pending message
+resumes with that supplier. The reply, quoted terms, lines and offer commit together. Model
+calls run outside transactions, so a crash can repeat a call whose result was never saved.
+The next action follows from the persisted turns. A unique constraint on brand, negotiation
+participant, round and sender prevents duplicate messages.
+
+## 010. Let the Brand Agent choose among eligible offers (V3, #40)
+
+The Brand Agent weighs the buyer's preferences and explains the commercial trade-offs. The same
+offers can lead to different choices when the buyer prioritizes speed over cost. Only the last
+offer from each supplier can win. Earlier offers stay in the history, and the original quotation
+remains the baseline for comparison.
+
+After the last round, a single structured response contains binding limits, a recommended offer
+or no award, and explanations for the alternatives. Each limit cites the buyer's exact words.
+Amber verifies those excerpts and applies the extracted deadline, budget, deposit and quality
+limits in code. The model can still misinterpret or omit a constraint. Free-text preferences
+remain part of the agent's decision. An unknown deposit cannot satisfy a binding deposit cap.
+
+The decision to stop early is saved before this call. A failed recommendation resumes without
+reopening negotiations. One correction is allowed for invalid output. The assessment of every
+offer, the recommendation and completion commit together. A completed negotiation with no
+eligible offer has an explanation and a null winner, so there is no offer to convert into a PO.
+
+## 011. Prepare a draft at recommendation and issue it on buyer confirmation (V4, #42 and #43)
+
+When the Brand Agent recommends an eligible offer, Amber prepares a draft in the same transaction
+as the recommendation. A unique key allows one order per brand and negotiation. Without a winner
+there is no draft. On startup the API also prepares missing drafts for eligible winners from
+before this change. Existing issued orders keep their original issue time.
+
+The `negotiations` module defines the `NegotiationOrders` interface. At startup, `app.ts` injects
+the implementation from `purchase-orders`, keeping imports in one direction. The negotiation
+repository passes its open transaction to `prepareDraft` so a failure to save the draft also
+rolls back the recommendation. The workspace uses `findOrderForNegotiation` through the same
+interface to read the order ID and status.
+
+The quotation describes the offer. From the draft onward, `purchase_orders` and `purchase_order_lines` are
+the source of truth for the agreed terms, including supplier and item labels, prices, discounts
+and totals. References to the negotiation, offer and variants preserve traceability. Later reads
+use the saved snapshot so changes to upstream data cannot rewrite the order. The application
+exposes no operation to change or delete those terms. Direct database edits remain possible.
+
+The negotiation workspace includes `purchaseOrder` with its ID and status when one exists.
+Reviewing it with `GET /purchase-orders/:id` or leaving the page has no commercial effect.
+Only the buyer's explicit `POST /purchase-orders/:id/execute` issues an order. Both routes use
+the active brand and return the saved order and lines. Execution locks the order, checks the
+winner, basket, capacity and buyer limits, and compares the current terms with the draft.
+A conflict leaves the draft untouched. Success changes only the status and issue time.
+Concurrent or repeated executions return the same issued order. No payment or notification
+is sent by this challenge implementation.

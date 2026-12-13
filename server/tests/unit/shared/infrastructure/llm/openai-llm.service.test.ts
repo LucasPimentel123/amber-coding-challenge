@@ -157,3 +157,48 @@ describe("OpenAiLlmService", () => {
     expect(await failureReason(service.generateStructured(request))).toBe("not_configured");
   });
 });
+
+describe("OpenAI tool calls", () => {
+  const request = {
+    instructions: "Choose one contact",
+    context: "Only supplier 3 remains",
+    user: "Speed matters",
+    tools: [{
+      name: "contact",
+      description: "Request a quote",
+      parameters: z.object({ supplierId: z.literal(3) }),
+    }],
+    history: [{ name: "contact", id: "prev", arguments: { supplierId: 2 }, result: "35 days" }],
+  };
+  const call = {
+    type: "function_call", call_id: "next", id: "fc_test", name: "contact",
+    arguments: '{"supplierId":3}', status: "completed",
+  };
+  function withCalls(output: unknown[]) {
+    return serviceAnswering({ status: 200, body: { ...responsesApiBody({ content: [] }), output } });
+  }
+
+  it("requires one action and preserves user, context, previous action and result", async () => {
+    const { service, sentBodies } = withCalls([call]);
+    expect(await service.generateToolCall(request)).toEqual({
+      name: "contact", arguments: { supplierId: 3 },
+    });
+    expect(sentBodies[0]).toMatchObject({
+      instructions: request.instructions,
+      store: false, tool_choice: "required", parallel_tool_calls: false,
+      tools: [{ type: "function", name: "contact", strict: true }],
+      input: [
+        { role: "developer", content: request.context }, { role: "user", content: request.user },
+        { type: "function_call", call_id: "prev", arguments: '{"supplierId":2}' },
+        { type: "function_call_output", call_id: "prev", output: "35 days" },
+      ],
+    });
+  });
+
+  it("rejects missing, parallel, unknown and out-of-schema tool calls", async () => {
+    for (const output of [[], [call, call], [{ ...call, name: "unknown" }], [{ ...call, arguments: '{"supplierId":2}' }]]) {
+      const { service } = withCalls(output);
+      expect(await failureReason(service.generateToolCall(request))).toBe("invalid_output");
+    }
+  });
+});

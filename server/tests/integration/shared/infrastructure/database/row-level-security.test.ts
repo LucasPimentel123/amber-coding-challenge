@@ -107,7 +107,7 @@ describe("assertRoleIsSubjectToRls", () => {
     await pgClient`GRANT ${pgClient(owner)} TO ${pgClient(role)}`;
 
     await expect(assertRoleIsSubjectToRls({ client: pgClient, role })).rejects.toThrow(
-      "it owns, or is a member of the owner of, product_variants, products",
+      /it owns, or is a member of the owner of, .*\bproducts\b/,
     );
   });
 

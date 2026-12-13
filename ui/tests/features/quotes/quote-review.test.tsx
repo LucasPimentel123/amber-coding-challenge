@@ -356,12 +356,15 @@ describe("Quote review", () => {
 
   it("closes back to the same list page", async () => {
     serveQuotes();
-    const { router, user } = renderApp(`/valden/quotes/${quote.id}?page=1&scenario=2`);
+    const { router, user } = renderApp(`/valden/quotes/${quote.id}?page=3&scenario=2`);
 
     await user.click((await drawer()).getByRole("link", { name: "Close review" }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/valden/quotes"));
-    expect(screen.queryByRole("complementary", { name: "Quote review" })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("complementary", { name: "Quote review" })).not.toBeInTheDocument();
+    });
+    expect(router.state.location.pathname).toBe("/valden/quotes");
+    expect(router.state.location.search).toEqual({ page: 3 });
   });
 
   it("doesn't reveal a quote the brand can't access", async () => {

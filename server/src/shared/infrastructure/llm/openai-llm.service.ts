@@ -4,10 +4,15 @@ import OpenAI, {
   InternalServerError,
   RateLimitError,
 } from "openai";
-import type { ParsedResponse } from "openai/resources/responses/responses";
+import { zodResponsesFunction } from "openai/helpers/zod";
+import type { ParsedResponse, ResponseInput } from "openai/resources/responses/responses";
 import type { ReasoningEffort } from "openai/resources/shared";
 import * as z from "zod";
-import type { LlmService, StructuredOutputRequest } from "../../domain/services/llm.service";
+import type {
+  LlmService,
+  StructuredOutputRequest,
+  ToolCallRequest,
+} from "../../domain/services/llm.service";
 import { LlmException } from "../../exceptions/llm.exception";
 import { OPENAI_ENV } from "./openai.config";
 import { toOpenAiTextFormat } from "./openai-text-format";
@@ -37,13 +42,45 @@ export default class OpenAiLlmService implements LlmService {
   async generateStructured<T>(request: StructuredOutputRequest<T>): Promise<T> {
     const startedAt = performance.now();
     const response = await this.send(request);
-    logCall({ schemaName: request.schemaName, response, durationMs: performance.now() - startedAt });
+    logCall({
+      schemaName: request.schemaName,
+      response,
+      durationMs: performance.now() - startedAt,
+    });
     return parsedOutput({ schemaName: request.schemaName, response });
+  }
+
+  async generateToolCall(request: ToolCallRequest) {
+    const startedAt = performance.now();
+    const schemaName = "tool_call";
+    try {
+      const response = await this.client.responses.parse({
+        model: this.model,
+        instructions: request.instructions,
+        input: toolInput(request),
+        tools: request.tools.map((tool) => zodResponsesFunction(tool)),
+        tool_choice: "required",
+        parallel_tool_calls: false,
+        reasoning: this.reasoningEffort ? { effort: this.reasoningEffort } : undefined,
+        store: false,
+      });
+      logCall({ schemaName, response, durationMs: performance.now() - startedAt });
+      requireCompletion({ schemaName, response });
+      const calls = response.output.filter((item) => item.type === "function_call");
+      const call = calls[0];
+      if (calls.length !== 1 || !request.tools.some((tool) => tool.name === call.name)) {
+        throw LlmException.invalidOutput({ schemaName, cause: "Expected one available tool" });
+      }
+      return { name: call.name, arguments: call.parsed_arguments };
+    } catch (error) {
+      throw toLlmException({ error, schemaName }) ?? error;
+    }
   }
 
   private async send<T>({
     instructions,
     input,
+    user,
     schema,
     schemaName,
   }: StructuredOutputRequest<T>): Promise<ParsedResponse<T>> {
@@ -51,7 +88,7 @@ export default class OpenAiLlmService implements LlmService {
       return await this.client.responses.parse({
         model: this.model,
         instructions,
-        input,
+        input: user === undefined ? input : contextMessages({ context: input, user }),
         text: { format: toOpenAiTextFormat({ schema, schemaName }) },
         reasoning: this.reasoningEffort ? { effort: this.reasoningEffort } : undefined,
         store: false,
@@ -60,6 +97,31 @@ export default class OpenAiLlmService implements LlmService {
       throw toLlmException({ error, schemaName }) ?? error;
     }
   }
+}
+
+function contextMessages({
+  context,
+  user,
+}: Pick<ToolCallRequest, "context" | "user">): ResponseInput {
+  const input: ResponseInput = [{ role: "developer", content: context }];
+  if (user !== null) input.push({ role: "user", content: user });
+  return input;
+}
+
+function toolInput({ context, user, history }: ToolCallRequest): ResponseInput {
+  const input = contextMessages({ context, user });
+  for (const call of history) {
+    input.push(
+      {
+        type: "function_call",
+        call_id: call.id,
+        name: call.name,
+        arguments: JSON.stringify(call.arguments),
+      },
+      { type: "function_call_output", call_id: call.id, output: call.result },
+    );
+  }
+  return input;
 }
 
 function toLlmException({
@@ -100,13 +162,13 @@ function toLlmException({
   return undefined;
 }
 
-function parsedOutput<T>({
+function requireCompletion<T>({
   schemaName,
   response,
 }: {
   schemaName: string;
   response: ParsedResponse<T>;
-}): T {
+}): void {
   if (response.status === "incomplete") {
     const reason = response.incomplete_details?.reason ?? "unknown reason";
     throw new LlmException({
@@ -127,6 +189,16 @@ function parsedOutput<T>({
       message: `The LLM refused "${schemaName}": ${refusal}`,
     });
   }
+}
+
+function parsedOutput<T>({
+  schemaName,
+  response,
+}: {
+  schemaName: string;
+  response: ParsedResponse<T>;
+}) {
+  requireCompletion({ schemaName, response });
   if (response.output_parsed === null) {
     throw new LlmException({
       reason: "invalid_output",

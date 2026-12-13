@@ -165,7 +165,7 @@ function constraintsQuotedFromBuyer({
   );
 }
 
-function assessConstraints({ offer, constraints }: ConstraintCheck) {
+export function assessConstraints({ offer, constraints }: ConstraintCheck) {
   const { maxTotalPrice, minQualityRating } = constraints;
   const reasons = [...offer.ineligibilityReasons];
 

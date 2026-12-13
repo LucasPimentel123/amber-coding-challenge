@@ -397,3 +397,16 @@ The decision to stop early is saved before this call. A failed recommendation re
 reopening negotiations. One correction is allowed for invalid output. The assessment of every
 offer, the recommendation and completion commit together. A completed negotiation with no
 eligible offer has an explanation and a null winner, so there is no offer to convert into a PO.
+
+## 011. Capture the purchase order at buyer confirmation (V4, #42)
+
+The buyer confirms a negotiation and its winning offer. Issuance locks the negotiation, checks
+the current winner against the basket, capacity and buyer limits, and calculates totals from the
+saved prices. The header and lines commit together. A unique key allows one order per negotiation.
+Repeating the same confirmation returns the existing receipt.
+
+The quotation describes the offer. Once issued, `purchase_orders` and `purchase_order_lines` are
+the source of truth for the agreed terms, including supplier and item labels, prices, discounts
+and totals. References to the negotiation, offer and variants preserve traceability. Later reads
+use the saved snapshot so changes to upstream data cannot rewrite the order. The application
+exposes no operation to change or delete issued terms. Direct database edits remain possible.

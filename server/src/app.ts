@@ -6,6 +6,7 @@ import {
   type BrandScopeEnv,
 } from "./modules/catalog/interfaces/http/brand-scope.middleware";
 import { createNegotiationsModule } from "./modules/negotiations/negotiations.module";
+import { createPurchaseOrdersModule } from "./modules/purchase-orders/purchase-orders.module";
 import { createQuotationsModule } from "./modules/quotations/quotations.module";
 import type { LlmService } from "./shared/domain/services/llm.service";
 import { createLlmService, LLM_PROVIDERS } from "./shared/infrastructure/llm";
@@ -17,11 +18,13 @@ export function createApp(options: { llm?: LlmService } = {}) {
   const llm = options.llm ?? createLlmService({ provider: LLM_PROVIDERS.openai });
   const quotations = createQuotationsModule({ llm });
   const negotiations = createNegotiationsModule({ llm });
+  const purchaseOrders = createPurchaseOrdersModule();
   const brandScopedRoutes = new Hono<BrandScopeEnv>()
     .use(catalog.brandScope)
     .route("/", catalog.brandRoutes)
     .route("/", quotations.routes)
-    .route("/", negotiations.routes);
+    .route("/", negotiations.routes)
+    .route("/", purchaseOrders.routes);
 
   const app = new Hono().basePath("/api");
   app.use(logger());

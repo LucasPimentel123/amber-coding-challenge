@@ -174,7 +174,7 @@ it("keeps line positions and quantities within each scenario across insert batch
 });
 
 it("keeps typos, partial, missing and other-brand SKUs unlinked without losing source data", async () => {
-  const skus = ["0PP027-FNV-28-30", "OPP027-FNV-28", null, "CFS001-ICB-10"];
+  const skus = ["0PP027-FNV-28-30", "OPP027-FNV-28", null, "CFS001-ICB-10", "CFS1-ICB-10"];
   const scenario = answer.scenarios[0];
   const lines = skus.map((sku, index) => ({
     ...scenario.lines[0],
@@ -205,6 +205,8 @@ it("keeps typos, partial, missing and other-brand SKUs unlinked without losing s
       description: "Shell pant",
       sourceCells: quotedSku ? { quotedSku: quotedSku.cells } : { description: [{ cell: "B1" }] },
       matchedVariant: null,
+      suggestedVariants:
+        quotedSku?.value === "0PP027-FNV-28-30" ? [{ sku: "OPP027-FNV-28-30" }] : [],
     })),
   );
 });

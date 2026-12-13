@@ -73,6 +73,28 @@ function scenarioOf(body: { data: { scenarios: ScenarioBody[] } }, id: string) {
   return scenario;
 }
 
+it("leaves both plausible style codes for the buyer to review", async () => {
+  const { brand, scenario, path } = await setup();
+  for (const code of ["MBO002", "MB002"]) {
+    const product = await createProduct(brand.id, { code });
+    await createVariant(brand.id, product.id, { sku: `${code}-LGR-S` });
+  }
+  await createQuoteLine({
+    brandId: brand.id,
+    scenarioId: scenario.id,
+    position: 3,
+    quotedSku: "MBOO2-LGR-S",
+  });
+  const { lines } = scenarioOf(await request(path), scenario.id);
+  expect(lines[2]).toMatchObject({
+    matchedVariant: null,
+    suggestedVariants: expect.arrayContaining([
+      expect.objectContaining({ sku: "MBO002-LGR-S" }),
+      expect.objectContaining({ sku: "MB002-LGR-S" }),
+    ]),
+  });
+});
+
 it("resolves a scenario's blockers with the buyer's corrections and confirms it once", async () => {
   const { path, scenario, other, typo, unpriced, navy } = await setup();
   const blockers = (body: Parameters<typeof scenarioOf>[0]) =>
@@ -107,6 +129,8 @@ it("resolves a scenario's blockers with the buyer's corrections and confirms it 
   const reviewed = scenarioOf(named, scenario.id);
   expect(reviewed.reviewedCurrency).toBe("USD");
   expect(reviewed.lines[0]).toMatchObject({
+    quotedSku: typo.quotedSku,
+    suggestedVariants: [],
     matchedVariant: { sku: "OPP027-NVY-28" },
     quantity: "100",
     reviewedQuantity: "120",

@@ -53,6 +53,7 @@ export type StoredLine = Positioned &
     reviewedUnitPrice: string | null;
     reviewedDiscountPercent: string | null;
     matchedVariant: ProductVariant | null;
+    suggestedVariants: ProductVariant[];
   };
 
 export type StoredScenario = Positioned &

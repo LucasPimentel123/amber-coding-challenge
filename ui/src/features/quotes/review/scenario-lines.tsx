@@ -305,6 +305,7 @@ function LineProduct({
 }: LineProductProps) {
   const source = cellLabel(lineCell(line));
   const variant = line.matchedVariant;
+  const pickLabel = line.suggestedVariants.length ? "Review suggestions" : "Choose product";
   const isBuyerMatch = variant !== null && variant.sku !== line.quotedSku;
   const fileIssues = line.issues.filter((issue) => issueKind(issue) === "inconsistent");
 
@@ -374,11 +375,11 @@ function LineProduct({
               variant="outline"
               size="xs"
               disabled={isSaving}
-              aria-label={`Choose product for ${line.quotedSku ?? `line ${line.position}`}`}
+              aria-label={`${pickLabel} for ${line.quotedSku ?? `line ${line.position}`}`}
               onClick={onPickProduct}
             >
               <Search />
-              Choose product
+              {pickLabel}
             </Button>
           )}
           {isBuyerMatch ? (

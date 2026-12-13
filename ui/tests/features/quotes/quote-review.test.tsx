@@ -169,6 +169,47 @@ describe("Quote review", () => {
     expect(review.getByText(typo).closest("tr")).toHaveAttribute("data-state", "selected");
   });
 
+  it("keeps the suggestion selectable while searching and alongside the results", async () => {
+    const suggestion = aProduct({
+      id: "7b2e2d4f-0000-4000-8000-000000000009",
+      sku: "OPP014-FNV-36-28",
+      name: "Straight jean",
+    });
+    const scenario = {
+      ...blockedScenario,
+      lines: [{ ...unmatchedLine, suggestedVariants: [suggestion] }],
+    };
+    serveQuotes(aQuoteDetail({ scenarios: [aQuoteScenario(), scenario] }));
+    const changes = recordChanges(() => detail);
+    server.use(productsHandler(() => aProductsPage({ products: [aProduct()] })));
+    const { user } = renderApp(`/valden/quotes/${quote.id}?scenario=2`);
+    const review = await drawer();
+    await user.click(await review.findByRole("button", { name: `Review suggestions for ${typo}` }));
+    const picker = within(
+      await screen.findByRole("dialog", { name: "Choose the catalog product" }),
+    );
+    expect(picker.getByText("Suggested match")).toBeInTheDocument();
+    expect(picker.getByText(typo)).toBeInTheDocument();
+    const search = picker.getByRole("textbox");
+    await user.clear(search);
+    await user.type(search, "OPP");
+    expect(picker.getByText(suggestion.sku)).toBeVisible();
+    await user.type(search, "029");
+    expect(await picker.findByText(aProduct().sku)).toBeInTheDocument();
+    expect(picker.getByText("Suggested match")).toBeVisible();
+    expect(picker.getByText(suggestion.sku)).toBeVisible();
+    expect(changes).toEqual([]);
+    await user.click(picker.getByText(suggestion.sku));
+    await waitFor(() =>
+      expect(changes).toEqual([
+        {
+          path: `/api/brands/valden/quotations/${quote.id}/lines/${unmatchedLine.id}`,
+          body: { productVariantId: suggestion.id },
+        },
+      ]),
+    );
+  });
+
   it("matches a line to the catalog product the buyer picks", async () => {
     serveQuotes();
     const picked = aProduct({

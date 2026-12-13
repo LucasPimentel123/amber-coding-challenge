@@ -15,6 +15,7 @@ import type {
   StoredQuotation,
   Upload,
 } from "../../domain/repositories/quotation.repository.interface";
+import { suggestSkus } from "../../domain/rules/suggest-skus";
 import type {
   LineChanges,
   QuotationRevision,
@@ -430,6 +431,7 @@ async function readScenarios({ tx, key }: { tx: Tx; key: QuotationKey }) {
     .from(line)
     .leftJoin(variant, eq(variant.id, line.productVariantId))
     .orderBy(asc(line.position));
+  const suggestions = await findSuggestions({ tx, brandId, lines });
   const grouped = Map.groupBy(lines, ({ line }) => line.scenarioId);
   return scenarios.map((scenario) => ({
     ...scenario,
@@ -437,9 +439,35 @@ async function readScenarios({ tx, key }: { tx: Tx; key: QuotationKey }) {
       ({ line: { scenarioId, productVariantId, ...fields }, matchedVariant }) => ({
         ...fields,
         matchedVariant,
+        suggestedVariants: suggestions.get(fields.id) ?? [],
       }),
     ),
   }));
+}
+
+async function findSuggestions({
+  tx,
+  brandId,
+  lines,
+}: {
+  tx: Tx;
+  brandId: string;
+  lines: { line: { id: string; quotedSku: string | null; productVariantId: string | null } }[];
+}) {
+  const candidates = new Map<string, string[]>();
+  for (const { line } of lines) {
+    if (line.productVariantId) continue;
+    const skus = suggestSkus({ quotedSku: line.quotedSku });
+    if (skus.length) candidates.set(line.id, skus);
+  }
+  const skus = [...new Set([...candidates.values()].flat())];
+  const variants = skus.length
+    ? await selectVariants({ tx, brandId, filter: inArray(productVariants.sku, skus) })
+    : [];
+  const bySku = new Map(variants.map((variant) => [variant.sku, variant]));
+  return new Map(
+    [...candidates].map(([id, codes]) => [id, codes.flatMap((sku) => bySku.get(sku) ?? [])]),
+  );
 }
 
 const scenarioFields = {

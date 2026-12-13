@@ -1,4 +1,10 @@
-import type { OrderSource, PurchaseOrder, PurchaseOrderKey } from "../types/purchase-order";
+import type { PageRequest, Pagination } from "../../../../shared/domain/types/page";
+import type {
+  OrderSource,
+  PurchaseOrder,
+  PurchaseOrderKey,
+  PurchaseOrderSummary,
+} from "../types/purchase-order";
 
 interface LockedOrder {
   order: PurchaseOrder;
@@ -11,6 +17,9 @@ export interface OrderExecution extends PurchaseOrderKey {
 }
 
 export interface PurchaseOrderRepository {
+  list(
+    input: PageRequest & { brandId: string },
+  ): Promise<{ data: PurchaseOrderSummary[]; pagination: Pagination }>;
   get(key: PurchaseOrderKey): Promise<PurchaseOrder>;
   withLockedOrder(input: OrderExecution): Promise<PurchaseOrder>;
 }

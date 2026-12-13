@@ -15,6 +15,15 @@ export interface PurchaseOrder extends PurchaseOrderSnapshot {
   issuedAt: Date | null;
 }
 
+export type PurchaseOrderSummary = Pick<
+  PurchaseOrder,
+  "id" | "status" | "supplierName" | "currency" | "total" | "createdAt" | "issuedAt"
+> & {
+  quotation: { id: string; fileName: string | null };
+  lineCount: number;
+  units: number;
+};
+
 export interface OrderSource {
   negotiation: NegotiationState;
   supplierName: string | null;

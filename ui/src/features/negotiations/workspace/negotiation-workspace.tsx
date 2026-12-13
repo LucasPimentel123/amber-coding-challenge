@@ -65,10 +65,10 @@ function LoadedWorkspace({ brandSlug, workspace }: { brandSlug: string; workspac
     <WorkspaceShell brandSlug={brandSlug} workspace={workspace}>
       <NegotiationBrief brandSlug={brandSlug} workspace={workspace} />
       {failure ? <FailureBanner brandSlug={brandSlug} failure={failure} /> : null}
-      {recommendation && workspace.negotiation ? (
+      {recommendation ? (
         <RecommendationBanner
           brandSlug={brandSlug}
-          negotiationId={workspace.negotiation.id}
+          purchaseOrder={workspace.purchaseOrder}
           recommendation={recommendation}
         />
       ) : null}

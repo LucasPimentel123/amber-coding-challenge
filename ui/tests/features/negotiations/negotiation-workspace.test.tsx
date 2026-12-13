@@ -27,6 +27,7 @@ import { server } from "../../support/server";
 const quotationId = aWorkspace().quotation.id;
 const path = `/valden/negotiations/${quotationId}`;
 const nextPoll = { timeout: NEGOTIATION_POLL_INTERVAL_MS * 2 };
+const orderId = "a1b2c3d4-0000-4000-8000-000000000001";
 
 function column(supplier: string) {
   return within(screen.getByRole("article", { name: supplier }));
@@ -78,7 +79,10 @@ describe("Negotiation workspace", () => {
         { brandSlug: "valden", quotationId },
       ]);
 
-      workspace = aWorkspace({ negotiation: aCompletedNegotiation() });
+      workspace = aWorkspace({
+        negotiation: aCompletedNegotiation(),
+        purchaseOrder: { id: orderId, status: "draft" },
+      });
 
       const banner = within(
         await screen.findByRole("region", { name: "Recommendation" }, nextPoll),
@@ -89,7 +93,7 @@ describe("Negotiation workspace", () => {
       expect(banner.getByText(stopReason)).toBeInTheDocument();
       expect(banner.getByRole("link", { name: "Review purchase order" })).toHaveAttribute(
         "href",
-        `/valden/orders?negotiation=${started.id}`,
+        `/valden/orders/${orderId}`,
       );
       expect(second.getByText("Reply from supplier 2 in round 2")).toBeInTheDocument();
       expect(second.getByText("Partial order")).toBeInTheDocument();

@@ -9,6 +9,8 @@ import {
 import { brandsHandler } from "../../support/catalog.handlers";
 import { aCandidate, aNegotiationsPage, aWorkspace } from "../../support/negotiations.fixtures";
 import { negotiationsHandler } from "../../support/negotiations.handlers";
+import { anOrdersPage } from "../../support/orders.fixtures";
+import { ordersHandler } from "../../support/orders.handlers";
 import { renderApp } from "../../support/render-app";
 import { server } from "../../support/server";
 
@@ -85,12 +87,13 @@ describe("Negotiations page", () => {
     server.use(
       brandsHandler(),
       negotiationsHandler(() => aNegotiationsPage(candidates)),
+      ordersHandler(() => anOrdersPage([])),
     );
     const { router } = renderApp("/valden/negotiations");
     await screen.findByRole("heading", { name: "No confirmed quotes for Valden yet" });
 
     await act(() => router.navigate({ to: "/$brandSlug/orders", params: { brandSlug: "valden" } }));
-    await screen.findByRole("heading", { name: "Orders aren’t available yet" });
+    await screen.findByRole("heading", { name: "No purchase orders for Valden yet" });
     candidates = [aCandidate()];
     await act(() =>
       router.navigate({ to: "/$brandSlug/negotiations", params: { brandSlug: "valden" } }),

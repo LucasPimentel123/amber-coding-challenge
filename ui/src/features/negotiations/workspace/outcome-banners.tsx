@@ -4,7 +4,7 @@ import { ArrowRight, Check, CircleAlert, Lock, RotateCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDelta, formatMoney, supplierName } from "@/features/negotiations/format";
-import { useRetryNegotiation } from "@/features/negotiations/negotiations.queries";
+import { useRetryNegotiation, type Workspace } from "@/features/negotiations/negotiations.queries";
 import type {
   failureView,
   RecommendationView,
@@ -13,13 +13,13 @@ import { describeError } from "@/lib/api/client";
 
 interface RecommendationBannerProps {
   brandSlug: string;
-  negotiationId: string;
+  purchaseOrder: Workspace["purchaseOrder"];
   recommendation: RecommendationView;
 }
 
 export function RecommendationBanner({
   brandSlug,
-  negotiationId,
+  purchaseOrder,
   recommendation,
 }: RecommendationBannerProps) {
   const { winner, justification, stopReason, constraints, rejected } = recommendation;
@@ -68,16 +68,7 @@ export function RecommendationBanner({
           <p className="leading-relaxed text-zinc-800">{justification}</p>
           <p className="text-[13px] leading-normal text-zinc-600">{stopReason}</p>
           {winner ? (
-            <Button asChild size="lg">
-              <Link
-                to="/$brandSlug/orders"
-                params={{ brandSlug }}
-                search={{ negotiation: negotiationId }}
-              >
-                Review purchase order
-                <ArrowRight />
-              </Link>
-            </Button>
+            <PurchaseOrderLink brandSlug={brandSlug} purchaseOrder={purchaseOrder} />
           ) : (
             <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-[13px] leading-normal text-zinc-600">
               <CircleAlert aria-hidden className="size-3.5 shrink-0" />A purchase order can only be
@@ -109,6 +100,32 @@ export function RecommendationBanner({
         </dl>
       </div>
     </section>
+  );
+}
+
+interface PurchaseOrderLinkProps {
+  brandSlug: string;
+  purchaseOrder: Workspace["purchaseOrder"];
+}
+
+function PurchaseOrderLink({ brandSlug, purchaseOrder }: PurchaseOrderLinkProps) {
+  if (!purchaseOrder) {
+    return (
+      <Button asChild size="lg">
+        <Link to="/$brandSlug/orders" params={{ brandSlug }}>
+          Go to purchase orders
+          <ArrowRight />
+        </Link>
+      </Button>
+    );
+  }
+  return (
+    <Button asChild size="lg">
+      <Link to="/$brandSlug/orders/$orderId" params={{ brandSlug, orderId: purchaseOrder.id }}>
+        {purchaseOrder.status === "issued" ? "View purchase order" : "Review purchase order"}
+        <ArrowRight />
+      </Link>
+    </Button>
   );
 }
 

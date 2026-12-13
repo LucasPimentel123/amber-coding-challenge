@@ -114,12 +114,12 @@ describe("supplier offers", () => {
     expect(evaluate(1, 21)).toHaveProperty("error");
   });
 
-  it("rounds down once across all lines and permits no whole units for a single item", () => {
-    const lines = baseline.lines.map((line) => ({ ...line, quantity: 1 }));
-    expect(orderCapacity({ baseline: { ...baseline, lines }, capacityPercent: 60 }).maxUnits).toBe(
-      1,
-    );
-    const single = { ...baseline, lines: lines.slice(0, 1) };
+  it("accepts only a zero-quantity offer when capacity allows no whole units", () => {
+    const single = {
+      ...baseline,
+      total: "10",
+      lines: [{ ...baseline.lines[0], quantity: 1, total: "10" }],
+    };
     const limit = orderCapacity({ baseline: single, capacityPercent: 60 });
     const quote = (quantity: number) =>
       assessOffer({

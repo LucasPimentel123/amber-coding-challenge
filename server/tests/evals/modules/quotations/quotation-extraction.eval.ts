@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, it } from "vitest";
 import QuotationExtractionService from "../../../../src/modules/quotations/application/services/quotation-extraction.service";
 import WorkbookIntakeService from "../../../../src/modules/quotations/application/services/workbook-intake.service";
@@ -22,11 +20,10 @@ const extraction = new QuotationExtractionService({
   llm: createLlmService({ provider: LLM_PROVIDERS.openai }),
 });
 
-const samplesDir = process.env.SAMPLE_QUOTATIONS_DIR || "/samples";
 const cases = [
   ...Object.entries(samples).map(([name, expected]) => ({
     name,
-    load: () => ({ expected, content: readFileSync(join(samplesDir, name)) }),
+    load: () => ({ expected, content: readFormat({ name }) }),
   })),
   { name: "size matrix", load: () => sizeMatrix() },
   { name: "size matrix with synonyms", load: () => sizeMatrix({ rename: true }) },

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { toExtractableWorkbook } from "../../../../../../src/modules/quotations/domain/rules/extractable-workbook";
 import type {
@@ -7,14 +5,13 @@ import type {
   Workbook,
 } from "../../../../../../src/modules/quotations/domain/types/workbook";
 import XlsxWorkbookReader from "../../../../../../src/modules/quotations/infrastructure/xlsx/xlsx-workbook-reader";
+import { samples } from "../../../../../evals/modules/quotations/expected";
+import { readFormat } from "../../../../../evals/modules/quotations/format-cases";
 
-// The challenge's sample files are git-ignored; mount their folder and point this variable at it.
-const samplesDir = process.env.SAMPLE_QUOTATIONS_DIR;
 const reader = new XlsxWorkbookReader();
 
-function readSample(fileName: string): Workbook {
-  if (!samplesDir) throw new Error("SAMPLE_QUOTATIONS_DIR is not set");
-  return reader.read({ content: readFileSync(join(samplesDir, fileName)) });
+function readSample(name: string): Workbook {
+  return reader.read({ content: readFormat({ name }) });
 }
 
 function cellAt({
@@ -31,13 +28,10 @@ function cellAt({
     ?.cells.find((cell) => cell.address === address);
 }
 
-describe.skipIf(!samplesDir)("sample quotations", () => {
-  it.each(["quotation_1.xlsx", "quotation_2.xlsx", "quotation_3.xlsx", "quotation_4.xlsx"])(
-    "reads %s with nothing hidden",
-    (fileName) => {
-      expect(toExtractableWorkbook(readSample(fileName)).issues).toEqual([]);
-    },
-  );
+describe("sample quotations", () => {
+  it.each(Object.keys(samples))("reads %s with nothing hidden", (name) => {
+    expect(toExtractableWorkbook(readSample(name)).issues).toEqual([]);
+  });
 
   it("reads quotation_1: the date, the merged ranges and the formulas of the stacked blocks", () => {
     const workbook = readSample("quotation_1.xlsx");

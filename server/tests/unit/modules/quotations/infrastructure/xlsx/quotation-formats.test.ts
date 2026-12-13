@@ -3,13 +3,15 @@ import { expect, it } from "vitest";
 import WorkbookIntakeService from "../../../../../../src/modules/quotations/application/services/workbook-intake.service";
 import { indexWorkbook } from "../../../../../../src/modules/quotations/domain/rules/workbook-index";
 import XlsxWorkbookReader from "../../../../../../src/modules/quotations/infrastructure/xlsx/xlsx-workbook-reader";
+import { samples } from "../../../../../evals/modules/quotations/expected";
 import { formatCases, formatsDir, readFormat } from "../../../../../evals/modules/quotations/format-cases";
 
 const intake = new WorkbookIntakeService({ workbookReader: new XlsxWorkbookReader() });
 
-it("has one eval for each checked-in XLSX format", () => {
+it("has one eval for each checked-in workbook", () => {
   const files = readdirSync(formatsDir).filter((name) => name.endsWith(".xlsx"));
-  expect(formatCases.map(({ name }) => name).sort()).toEqual(files.sort());
+  const cases = [...Object.keys(samples), ...formatCases.map(({ name }) => name)];
+  expect(cases.sort()).toEqual(files.sort());
 });
 
 it.each(formatCases)("reads the visible source cells in $name", ({ name, expected }) => {

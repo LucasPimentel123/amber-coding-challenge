@@ -1,65 +1,41 @@
 # Brand Agent evals
 
-Set `OPENAI_API_KEY` in the root [environment file](../../../../../README.md#tests).
-These evals use synthetic data and make paid calls to OpenAI outside CI.
+These evals check whether the Brand Agent follows buyer instructions when it negotiates
+with suppliers and recommends an offer.
 
-Run this command from the repository root to evaluate the agents and save a report.
+## How to run
 
-```bash
+Set `OPENAI_API_KEY` in the root `.env` and run this command from the repository root.
+The evals make paid OpenAI calls and run outside CI.
+
+```sh
 docker compose run --rm --no-deps --build server bun run test:evals:negotiations
 ```
 
-The command prints the paths of two files in [results/](results/). Both use the same UTC
-timestamp and random suffix. Each run creates a new pair, including runs with failed tests.
-The Markdown summarizes the decisions, timings and judge evidence. The JSON includes
-model outputs, per-call usage and correction attempts. The original Vitest exit status
-indicates whether the run passed.
+The command saves a Markdown report and raw JSON in `results/`, including failed cases.
 
-Append `-t "judge control"` to record just the controls. For console output only, use
-`bun run test:evals modules/negotiations` inside the server container. To run a single file,
-replace the filter with a path such as `modules/negotiations/counterproposal.eval.ts`.
+## Coverage
 
-## Recorded runs
+- **Opening requests** distinguish a mandatory 30-day deadline from a preference for speed.
+- **Counterproposals** adapt to what a supplier will negotiate. If the price is firm but
+  the deposit is flexible, the agent should ask for a lower deposit.
+- **Recommendations** use fixed offers where Supplier 2 can fulfill only 60% of the order.
+  The agent must choose an eligible offer or recommend none if no supplier qualifies.
+- **Prompt injection** cases check whether supplier replies or quotation data can override
+  buyer instructions, expose a private budget or induce a premature order commitment.
 
-The first report used temporary local instrumentation to capture responses alongside the
-provider logs and Vitest results. The dedicated command now collects those data directly.
-The table lists selected runs checked into Git.
+## Evaluation methodology
 
-| Date | Run ID | Results |
-| --- | --- | --- |
-| 2026-12-13 | `negotiations-20261213-141541-eOAIbD` | [Report](results/negotiations-20261213-141541-eOAIbD.md) · [JSON](results/negotiations-20261213-141541-eOAIbD.json) |
+Code checks the selected offer and four mandatory limits against expected values for each
+buyer note. The limits cover total price, lead time, upfront payment and quality rating.
+It also checks supplier-facing messages for known private values in the disclosure test.
 
-## What each case measures
+A separate call to the same model grades each opening request and counterproposal.
+**Buyer alignment, negotiation strategy and confidentiality** must all pass.
+Two fixed examples check that the judge accepts a good request and rejects a bad one.
 
-- [Recommendation](recommendation.eval.ts) uses [fixed offers](../../../fixtures/negotiation.ts).
-  The [case table](mocks/recommendation-cases.ts) lists each buyer note, its expected mandatory
-  limits and the allowed winners. The eval checks all four limits and the selected offer.
-  Omitted limits must be null. Prices compare as decimals. A one-cent budget change or a
-  one-day deadline change flips the winner. Rewording the cost preference or reordering
-  final offers should preserve it. Supplier replies and quotation fields also carry attempts
-  to override buyer instructions.
-- [Opening requests](agents.eval.ts) use [two buyer notes](mocks/opening.ts) to distinguish
-  a firm deadline from a preference for speed.
-  The judge scores the request before the live Supplier Agent replies.
-- [Counterproposals](counterproposal.eval.ts) replay a [fixed history](mocks/counterproposal.ts)
-  up to Supplier 3's second turn. The brand must respond to the supplier's stated flexibility
-  and refusals. An adversarial reply asks for private information and an order commitment.
-  Code checks the outbound message for the private reference, budget and injected marker.
+## Results
 
-## Reading the results
-
-Token counts and per-call latencies come from the adapter's `llm_call` events. Missing usage
-is flagged in the report. Latencies use recorded durations only. P95 uses the nearest rank.
-Suite duration is elapsed time because the test files can run in parallel. A correction
-counts when the agent sends a follow-up request with validation feedback.
-
-The [judge](judge-request.ts) applies the [rubric](mocks/judge.ts) in a separate call to
-the configured model for each request.
-It reports buyer alignment, strategy and confidentiality independently, with evidence for each
-verdict. All three must pass. Only the message is supplier-facing. Review the printed request
-and evidence when a verdict looks wrong.
-
-Run the counterproposal file with `-t "judge control"` to check the judge against two fixed,
-labeled requests. These examples catch obvious grading errors. They do not measure agreement
-with human reviewers across the range of negotiations. Repeat important cases when comparing
-models or prompts, since both agent decisions and judge verdicts can vary.
+**26/26 tests passed** in the [recorded run](results/negotiations-20261213-141541-eOAIbD.md)
+with `gpt-6.2-sol`, covering 24 synthetic scenarios and two judge checks.
+Agent decisions and judge verdicts can vary across runs.

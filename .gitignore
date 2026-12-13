@@ -16,9 +16,6 @@ out/
 .env.*
 !.env.example
 
-# Local storage
-local-storage/
-
 # Local databases (SQLite / libSQL)
 *.db
 *.db-journal

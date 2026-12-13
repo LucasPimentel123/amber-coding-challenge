@@ -2,6 +2,7 @@ import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 
 import { TablePagination } from "@/components/data-table/table-pagination";
+import { TableSection } from "@/components/data-table/table-section";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -29,17 +30,15 @@ export function ProductsPage() {
   }
 
   return (
-    <>
+    <div className="flex h-dvh flex-col">
       <PageHeader
         title={section.label}
         description={brand ? `Styles and variants in ${brand.name}’s catalog` : undefined}
       />
-      <div className="flex flex-1 flex-col p-6">
-        <section aria-label="Products" className="overflow-hidden rounded-lg border bg-card">
-          <ProductsResults products={products} onPageChange={setPage} />
-        </section>
-      </div>
-    </>
+      <TableSection label="Products">
+        <ProductsResults products={products} onPageChange={setPage} />
+      </TableSection>
+    </div>
   );
 }
 
@@ -91,7 +90,11 @@ function ProductsResults({ products, onPageChange }: ProductsResultsProps) {
 
   return (
     <>
-      <ProductsTable products={data} isUpdating={products.isPlaceholderData} />
+      <ProductsTable
+        key={pagination.page}
+        products={data}
+        isUpdating={products.isPlaceholderData}
+      />
       <TablePagination
         pagination={pagination}
         itemLabel="variants"

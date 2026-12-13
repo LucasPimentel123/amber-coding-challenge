@@ -42,9 +42,6 @@ function QuotesTableHeader() {
             {column.label}
           </TableHead>
         ))}
-        <TableHead className="h-9 px-4">
-          <span className="sr-only">Actions</span>
-        </TableHead>
       </TableRow>
     </TableHeader>
   );
@@ -111,42 +108,25 @@ function QuoteStatus({ quote }: { quote: Quote }) {
   }
 }
 
-interface QuoteActionProps {
+interface QuoteFileLinkProps {
   brandSlug: string;
   quote: Quote;
-  isRetrying: boolean;
-  onRetry: (quote: Quote) => void;
+  isOpen?: boolean;
 }
 
-function QuoteAction({ brandSlug, quote, isRetrying, onRetry }: QuoteActionProps) {
-  if (quote.status === "extracted") {
-    return (
-      <Button asChild variant="outline" size="sm">
-        <Link
-          to="/$brandSlug/quotes/$quotationId"
-          params={{ brandSlug, quotationId: quote.id }}
-          search={keepListPage}
-          aria-label={`Open ${quote.fileName}`}
-        >
-          Open
-        </Link>
-      </Button>
-    );
-  }
-  if (quote.status === "failed") {
-    return (
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={isRetrying}
-        aria-label={`Retry ${quote.fileName}`}
-        onClick={() => onRetry(quote)}
-      >
-        Retry
-      </Button>
-    );
-  }
-  return null;
+function QuoteFileLink({ brandSlug, quote, isOpen }: QuoteFileLinkProps) {
+  return (
+    <Link
+      to="/$brandSlug/quotes/$quotationId"
+      params={{ brandSlug, quotationId: quote.id }}
+      search={keepListPage}
+      aria-current={isOpen ? "page" : undefined}
+      aria-label={`Open ${quote.fileName}`}
+      className="block w-fit max-w-full truncate font-medium text-link hover:underline"
+    >
+      {quote.fileName}
+    </Link>
+  );
 }
 
 function keepListPage({ page }: { page?: number }) {
@@ -190,8 +170,12 @@ export function QuotesTable({
       <TableBody>
         {quotes.map((quote) => (
           <TableRow key={quote.id} className="align-top">
-            <TableCell className="max-w-72 truncate px-4 py-3 font-medium">
-              {quote.fileName}
+            <TableCell className="max-w-72 px-4 py-3">
+              {quote.status === "extracted" ? (
+                <QuoteFileLink brandSlug={brandSlug} quote={quote} />
+              ) : (
+                <span className="block truncate font-medium">{quote.fileName}</span>
+              )}
             </TableCell>
             <TableCell className="px-4 py-3">
               {quote.supplierName ??
@@ -207,16 +191,21 @@ export function QuotesTable({
             <TableCell className="px-4 py-3 text-zinc-600">
               {uploadedFormat.format(new Date(quote.createdAt))}
             </TableCell>
-            <TableCell className="px-4 py-3">
-              <QuoteStatus quote={quote} />
-            </TableCell>
-            <TableCell className="px-4 py-2 text-right">
-              <QuoteAction
-                brandSlug={brandSlug}
-                quote={quote}
-                isRetrying={isRetrying}
-                onRetry={onRetry}
-              />
+            <TableCell className="px-4 py-2">
+              <div className="flex items-center gap-3">
+                <QuoteStatus quote={quote} />
+                {quote.status === "failed" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={isRetrying}
+                    aria-label={`Retry ${quote.fileName}`}
+                    onClick={() => onRetry(quote)}
+                  >
+                    Retry
+                  </Button>
+                )}
+              </div>
             </TableCell>
           </TableRow>
         ))}
@@ -259,21 +248,12 @@ function CompactQuotesTable({
               data-state={isOpen ? "selected" : undefined}
               className="data-[state=selected]:bg-blue-50 data-[state=selected]:shadow-[inset_2px_0_0_var(--link)]"
             >
-              <TableCell className="max-w-0 p-0">
-                <Link
-                  to="/$brandSlug/quotes/$quotationId"
-                  params={{ brandSlug, quotationId: quote.id }}
-                  search={keepListPage}
-                  aria-current={isOpen ? "page" : undefined}
-                  aria-label={`Open ${quote.fileName}`}
-                  className="flex flex-col gap-0.5 px-4 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  <span className="truncate font-medium">{quote.fileName}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {supplierLabel(quote)} · Uploaded{" "}
-                    {uploadedFormat.format(new Date(quote.createdAt))}
-                  </span>
-                </Link>
+              <TableCell className="max-w-0 px-4 py-2.5">
+                <QuoteFileLink brandSlug={brandSlug} quote={quote} isOpen={isOpen} />
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                  {supplierLabel(quote)} · Uploaded{" "}
+                  {uploadedFormat.format(new Date(quote.createdAt))}
+                </span>
               </TableCell>
               <TableCell className="w-0 px-4 py-2.5">
                 <QuoteStatus quote={quote} />
@@ -309,7 +289,6 @@ export function QuotesTableSkeleton() {
             <TableCell className="px-4">
               <Skeleton className="h-5 w-24 rounded-full" />
             </TableCell>
-            <TableCell className="px-4" />
           </TableRow>
         ))}
       </TableBody>

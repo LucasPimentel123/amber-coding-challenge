@@ -8,7 +8,7 @@ const TEST_USER = {
 
 export function UserCard() {
   return (
-    <div className="flex items-center gap-2.5 border-t p-2 pt-3">
+    <div className="flex min-h-14 items-center gap-2.5 rounded-lg bg-card p-2.5 shadow-[0_0_0_1px_#18181b0d,0_1px_3px_#18181b0a]">
       <Avatar className="size-7">
         <AvatarFallback className="bg-zinc-200 text-xs font-semibold text-zinc-700">
           {TEST_USER.initials}

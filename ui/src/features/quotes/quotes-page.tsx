@@ -4,6 +4,7 @@ import { CircleAlert, Info, X } from "lucide-react";
 import { useState } from "react";
 
 import { TablePagination } from "@/components/data-table/table-pagination";
+import { TableSection } from "@/components/data-table/table-section";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -84,33 +85,26 @@ export function QuotesPage() {
   }
 
   return (
-    <div className={cn("flex flex-1 flex-col", openQuoteId && "h-svh min-h-0")}>
-      <PageHeader
-        title={section.label}
-        description={brand ? `Supplier quotations uploaded for ${brand.name}` : undefined}
-        actions={<UploadQuoteButton isUploading={upload.isPending} onFile={uploadFile} />}
-      />
-      <div className="flex min-h-0 flex-1">
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 flex-col gap-4 p-6",
-            openQuoteId && "hidden overflow-y-auto lg:flex",
-          )}
-        >
+    <div className="flex h-dvh">
+      <div className={cn("flex min-w-0 flex-1 flex-col", openQuoteId && "hidden lg:flex")}>
+        <PageHeader
+          title={section.label}
+          description={brand ? `Supplier quotations uploaded for ${brand.name}` : undefined}
+          actions={<UploadQuoteButton isUploading={upload.isPending} onFile={uploadFile} />}
+        />
+        <TableSection label="Quotes" compact={!!openQuoteId}>
           {notice ? <NoticeBanner notice={notice} onDismiss={() => setNotice(undefined)} /> : null}
-          <section aria-label="Quotes" className="overflow-hidden rounded-lg border bg-card">
-            <QuotesResults
-              brandSlug={brandSlug}
-              quotes={quotes}
-              openQuoteId={openQuoteId}
-              isRetrying={retry.isPending}
-              onRetry={retryQuote}
-              onPageChange={setPage}
-            />
-          </section>
-        </div>
-        <Outlet />
+          <QuotesResults
+            brandSlug={brandSlug}
+            quotes={quotes}
+            openQuoteId={openQuoteId}
+            isRetrying={retry.isPending}
+            onRetry={retryQuote}
+            onPageChange={setPage}
+          />
+        </TableSection>
       </div>
+      <Outlet />
     </div>
   );
 }
@@ -128,7 +122,7 @@ function NoticeBanner({ notice, onDismiss }: NoticeBannerProps) {
     <div
       role={isError ? "alert" : "status"}
       className={cn(
-        "flex items-start gap-2.5 rounded-lg border px-3 py-2.5",
+        "mx-6 my-4 flex shrink-0 items-start gap-2.5 rounded-lg border px-3 py-2.5",
         isError
           ? "border-destructive/25 bg-destructive-muted text-destructive"
           : "bg-muted text-foreground",
@@ -203,6 +197,7 @@ function QuotesResults({
   return (
     <>
       <QuotesTable
+        key={pagination.page}
         brandSlug={brandSlug}
         quotes={data}
         openQuoteId={openQuoteId}

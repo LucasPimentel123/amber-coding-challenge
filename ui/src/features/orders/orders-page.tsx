@@ -2,6 +2,7 @@ import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Outlet, useParams } from "@tanstack/react-router";
 
 import { TablePagination } from "@/components/data-table/table-pagination";
+import { TableSection } from "@/components/data-table/table-section";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -31,37 +32,27 @@ export function OrdersPage() {
   }
 
   return (
-    <div className={cn("flex flex-1 flex-col", openOrderId && "h-svh min-h-0")}>
-      <PageHeader
-        title={section.label}
-        description={
-          brand
-            ? `Purchase orders for ${brand.name}. Review one, then execute it to commit to the order.`
-            : undefined
-        }
-      />
-      <div className="flex min-h-0 flex-1">
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 flex-col gap-4 p-6",
-            openOrderId && "hidden overflow-y-auto lg:flex",
-          )}
-        >
-          <section
-            aria-label="Purchase orders"
-            className="overflow-hidden rounded-lg border bg-card"
-          >
-            <OrdersResults
-              brandSlug={brandSlug}
-              brandName={brand?.name}
-              orders={orders}
-              openOrderId={openOrderId}
-              onPageChange={setPage}
-            />
-          </section>
-        </div>
-        <Outlet />
+    <div className="flex h-dvh">
+      <div className={cn("flex min-w-0 flex-1 flex-col", openOrderId && "hidden lg:flex")}>
+        <PageHeader
+          title={section.label}
+          description={
+            brand
+              ? `Purchase orders for ${brand.name}. Review one, then execute it to commit to the order.`
+              : undefined
+          }
+        />
+        <TableSection label="Purchase orders" compact={!!openOrderId}>
+          <OrdersResults
+            brandSlug={brandSlug}
+            brandName={brand?.name}
+            orders={orders}
+            openOrderId={openOrderId}
+            onPageChange={setPage}
+          />
+        </TableSection>
       </div>
+      <Outlet />
     </div>
   );
 }
@@ -130,6 +121,7 @@ function OrdersResults({
   return (
     <>
       <OrdersTable
+        key={pagination.page}
         brandSlug={brandSlug}
         orders={data}
         openOrderId={openOrderId}

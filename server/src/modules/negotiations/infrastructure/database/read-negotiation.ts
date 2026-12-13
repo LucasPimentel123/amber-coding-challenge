@@ -83,7 +83,7 @@ export async function readNegotiation(input: Read): Promise<NegotiationState> {
   };
 }
 
-function required<T>(value: T | null | undefined): T {
+export function required<T>(value: T | null | undefined): T {
   if (value == null) throw new Error("Incomplete negotiation record");
   return value;
 }
@@ -140,7 +140,7 @@ function readReply({
   };
 }
 
-async function readBaskets({
+export async function readBaskets({
   tx,
   brandId,
   scenarioIds,

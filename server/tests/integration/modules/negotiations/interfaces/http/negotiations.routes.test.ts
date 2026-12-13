@@ -67,6 +67,10 @@ function recommend(winner: number | null, deadline?: number) {
   };
 }
 
+function createUnconfirmedQuote({ brandId }: { brandId: string }) {
+  return createQuote({ brandId, status: "extracted", originalFile: Buffer.from("unconfirmed") });
+}
+
 async function setup(answers: unknown[]) {
   const llm = new FakeLlmService({ answers });
   const server = createApp({ llm });
@@ -110,7 +114,18 @@ async function setup(answers: unknown[]) {
       body: JSON.stringify({ scenarioId, buyerInstructions }),
     });
   const repository = new DrizzleNegotiationRepository(new BrandScopedDatabase(db));
-  return { ...server, start, path, request, llm, repository, key: { brandId, ...input } };
+  const workspace = `/api/brands/${slug}/quotations/${quoteId}/negotiation`;
+  return {
+    ...server,
+    start,
+    path,
+    workspace,
+    request,
+    llm,
+    repository,
+    quoteId,
+    key: { brandId, ...input },
+  };
 }
 
 it("treats a whitespace-only note as omitted on the first request and subsequent starts", async () => {
@@ -580,4 +595,87 @@ it("recovers after a saved reply without resending it and accepts no buyer note"
   expect(llm.toolRequests[0].history[0].result).toContain(response.message);
   expect(llm.requests).toHaveLength(5);
   expect(await db.select().from(offers)).toHaveLength(5);
+});
+
+it("lists the brand's confirmed quotations with the negotiation each one has", async () => {
+  const { start, drained, path, request, quoteId, key } = await setup([
+    ...round(1, [2, 3]),
+    ...round(2, [1, 2, 3]),
+    finish,
+    recommend(1),
+  ]);
+  await createUnconfirmedQuote({ brandId: key.brandId });
+  const candidate = {
+    quotation: { id: quoteId, fileName: "supplier.xlsx" },
+    scenarioId: key.scenarioId,
+    baseline: { currency: "USD", total: "950.00", lineCount: 1, units: 100 },
+  };
+
+  const before = await request(path);
+  expect(before.pagination).toMatchObject({ page: 1, total: 1 });
+  expect(before.data).toMatchObject([{ ...candidate, negotiation: null }]);
+
+  const { data: started } = await start();
+  await drained();
+  const after = await request(path);
+  expect(after.data).toMatchObject([
+    { ...candidate, negotiation: { id: started.id, status: "completed", currentRound: 2 } },
+  ]);
+  expect(after.data[0].negotiation.recommendedOfferId).toEqual(expect.any(String));
+
+  const foreign = await createBrand();
+  expect((await request(`/api/brands/${foreign.slug}/negotiations`)).data).toEqual([]);
+});
+
+it("restores the workspace of a confirmed quotation before and after it is negotiated", async () => {
+  const { start, drained, workspace, request, quoteId, key } = await setup([
+    ...round(1, [2, 3]),
+    ...round(2, [1, 2, 3]),
+    finish,
+    recommend(1),
+  ]);
+  const suppliers = [
+    { supplier: 1, qualityRating: 4 },
+    { supplier: 2, qualityRating: 4.7 },
+    { supplier: 3, qualityRating: 4 },
+  ];
+
+  const ready = await request(workspace);
+  expect(ready.status).toBe(200);
+  expect(ready.data).toMatchObject({
+    quotation: { id: quoteId, fileName: "supplier.xlsx" },
+    scenarioId: key.scenarioId,
+    baseline: { currency: "USD", total: "950.00", leadTime: "50 days", paymentTerms: "33/33/33" },
+    negotiation: null,
+  });
+  expect(ready.data.suppliers).toEqual(suppliers);
+
+  const { data: started } = await start();
+  await drained();
+  const { data } = await request(workspace);
+  expect(data.negotiation).toMatchObject({
+    id: started.id,
+    status: "completed",
+    buyerInstructions: note,
+    finishJustification: finish.arguments.justification,
+  });
+  expect(data.negotiation.turns).toHaveLength(5);
+  expect(data.negotiation.recommendation.recommendedOfferId).toBe(
+    data.negotiation.turns[2].reply.offerId,
+  );
+  expect(data.baseline.total).toBe("950.00");
+  expect(data.suppliers).toEqual(suppliers);
+});
+
+it("keeps a workspace inside its brand and only opens it for a confirmed quotation", async () => {
+  const { request, quoteId, key, path } = await setup([]);
+  const foreign = await createBrand();
+  const fromOtherBrand = `/api/brands/${foreign.slug}/quotations/${quoteId}/negotiation`;
+  expect((await request(fromOtherBrand)).status).toBe(404);
+
+  const unconfirmed = await createUnconfirmedQuote({ brandId: key.brandId });
+  const response = await request(
+    path.replace("negotiations", `quotations/${unconfirmed.id}/negotiation`),
+  );
+  expect(response).toMatchObject({ status: 409, error: { code: "conflict" } });
 });

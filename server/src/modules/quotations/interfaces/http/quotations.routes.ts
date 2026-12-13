@@ -26,7 +26,55 @@ import {
 const MULTIPART_OVERHEAD = 64 * 1024;
 const { maxFileBytes } = WORKBOOK_LIMITS;
 
-function tooLarge(c: Context) {
+interface QuotationRouteDependencies {
+  upload: UploadQuotationUseCase;
+  retry: RetryQuotationUseCase;
+  queries: QuotationQueries;
+  getQuotation: GetQuotationUseCase;
+  revise: ReviseQuotationUseCase;
+  confirm: ConfirmQuotationUseCase;
+}
+
+const validateId = zValidator("param", quotationRequest, rejectInvalidRequest);
+
+export function quotationRoutes(dependencies: QuotationRouteDependencies) {
+  return new Hono<BrandScopeEnv>()
+    .basePath("/quotations")
+    .route("/", intakeRoutes(dependencies))
+    .route("/", queryRoutes(dependencies))
+    .route("/", reviewRoutes(dependencies));
+}
+
+function intakeRoutes({ upload, retry }: QuotationRouteDependencies) {
+  const limitUploadSize = bodyLimit({
+    maxSize: maxFileBytes + MULTIPART_OVERHEAD,
+    onError: uploadTooLarge,
+  });
+  const validateUpload = zValidator("form", uploadRequest, rejectInvalidRequest);
+
+  return new Hono<BrandScopeEnv>()
+    .post("/", limitUploadSize, validateUpload, async (c) => {
+      const { file } = c.req.valid("form");
+      if (file.size > maxFileBytes) return uploadTooLarge(c);
+
+      const quotation = await upload.execute({
+        brandId: c.var.brand.id,
+        fileName: file.name,
+        content: new Uint8Array(await file.arrayBuffer()),
+      });
+      const status = quotation.status === "processing" ? 202 : 200;
+      return c.json({ data: quotation }, status);
+    })
+    .post("/:quotationId/retry", validateId, async (c) => {
+      const quotation = await retry.execute({
+        brandId: c.var.brand.id,
+        id: c.req.valid("param").quotationId,
+      });
+      return c.json({ data: quotation }, 202);
+    });
+}
+
+function uploadTooLarge(c: Context) {
   return c.json(
     errorResponse({
       code: "payload_too_large",
@@ -36,107 +84,69 @@ function tooLarge(c: Context) {
   );
 }
 
-export function quotationRoutes({
-  upload,
-  retry,
-  queries,
-  getQuotation,
-  revise,
-  confirm,
-}: {
-  upload: UploadQuotationUseCase;
-  retry: RetryQuotationUseCase;
-  queries: QuotationQueries;
-  getQuotation: GetQuotationUseCase;
-  revise: ReviseQuotationUseCase;
-  confirm: ConfirmQuotationUseCase;
-}) {
-  const validateId = zValidator("param", quotationRequest, rejectInvalidRequest);
+function queryRoutes({ queries, getQuotation }: QuotationRouteDependencies) {
+  const validateList = zValidator("query", listRequest, rejectInvalidRequest);
+
   return new Hono<BrandScopeEnv>()
-    .post(
-      "/quotations",
-      bodyLimit({ maxSize: maxFileBytes + MULTIPART_OVERHEAD, onError: tooLarge }),
-      zValidator("form", uploadRequest, rejectInvalidRequest),
-      async (c) => {
-        const { file } = c.req.valid("form");
-        if (file.size > maxFileBytes) return tooLarge(c);
-        const quotation = await upload.execute({
-          brandId: c.var.brand.id,
-          fileName: file.name,
-          content: new Uint8Array(await file.arrayBuffer()),
-        });
-        return c.json({ data: quotation }, quotation.status === "processing" ? 202 : 200);
-      },
-    )
-    .post("/quotations/:quotationId/retry", validateId, async (c) => {
-      const data = await retry.execute({
+    .get("/", validateList, async (c) => {
+      const page = await queries.list({ brandId: c.var.brand.id, ...c.req.valid("query") });
+      return c.json(page);
+    })
+    .get("/:quotationId", validateId, async (c) => {
+      const quotation = await getQuotation.execute({
         brandId: c.var.brand.id,
         id: c.req.valid("param").quotationId,
       });
-      return c.json({ data }, 202);
-    })
-    .get("/quotations", zValidator("query", listRequest, rejectInvalidRequest), async (c) => {
-      return c.json(await queries.list({ brandId: c.var.brand.id, ...c.req.valid("query") }));
-    })
-    .get("/quotations/:quotationId", validateId, async (c) => {
-      const data = await getQuotation.execute({
+      return c.json({ data: quotation });
+    });
+}
+
+function reviewRoutes({ revise, confirm }: QuotationRouteDependencies) {
+  const validateQuotation = zValidator("json", quotationRevisionRequest, rejectInvalidRequest);
+  const validateScenario = zValidator("json", scenarioRevisionRequest, rejectInvalidRequest);
+  const validateLine = zValidator("json", lineRevisionRequest, rejectInvalidRequest);
+  const validateConfirmation = zValidator("json", confirmRequest, rejectInvalidRequest);
+  const validateScenarioParams = zValidator("param", scenarioRequest, rejectInvalidRequest);
+  const validateLineParams = zValidator("param", lineRequest, rejectInvalidRequest);
+
+  return new Hono<BrandScopeEnv>()
+    .patch("/:quotationId", validateId, validateQuotation, async (c) => {
+      const quotation = await revise.execute({
         brandId: c.var.brand.id,
         id: c.req.valid("param").quotationId,
+        revision: { target: "quotation", ...c.req.valid("json") },
       });
-      return c.json({ data });
+      return c.json({ data: quotation });
     })
     .patch(
-      "/quotations/:quotationId",
-      validateId,
-      zValidator("json", quotationRevisionRequest, rejectInvalidRequest),
-      async (c) => {
-        const data = await revise.execute({
-          brandId: c.var.brand.id,
-          id: c.req.valid("param").quotationId,
-          revision: { target: "quotation", ...c.req.valid("json") },
-        });
-        return c.json({ data });
-      },
-    )
-    .patch(
-      "/quotations/:quotationId/scenarios/:scenarioId",
-      zValidator("param", scenarioRequest, rejectInvalidRequest),
-      zValidator("json", scenarioRevisionRequest, rejectInvalidRequest),
+      "/:quotationId/scenarios/:scenarioId",
+      validateScenarioParams,
+      validateScenario,
       async (c) => {
         const { quotationId, scenarioId } = c.req.valid("param");
-        const data = await revise.execute({
+        const quotation = await revise.execute({
           brandId: c.var.brand.id,
           id: quotationId,
           revision: { target: "scenario", scenarioId, changes: c.req.valid("json") },
         });
-        return c.json({ data });
+        return c.json({ data: quotation });
       },
     )
-    .patch(
-      "/quotations/:quotationId/lines/:lineId",
-      zValidator("param", lineRequest, rejectInvalidRequest),
-      zValidator("json", lineRevisionRequest, rejectInvalidRequest),
-      async (c) => {
-        const { quotationId, lineId } = c.req.valid("param");
-        const data = await revise.execute({
-          brandId: c.var.brand.id,
-          id: quotationId,
-          revision: { target: "line", lineId, changes: c.req.valid("json") },
-        });
-        return c.json({ data });
-      },
-    )
-    .post(
-      "/quotations/:quotationId/confirm",
-      validateId,
-      zValidator("json", confirmRequest, rejectInvalidRequest),
-      async (c) => {
-        const data = await confirm.execute({
-          brandId: c.var.brand.id,
-          id: c.req.valid("param").quotationId,
-          ...c.req.valid("json"),
-        });
-        return c.json({ data });
-      },
-    );
+    .patch("/:quotationId/lines/:lineId", validateLineParams, validateLine, async (c) => {
+      const { quotationId, lineId } = c.req.valid("param");
+      const quotation = await revise.execute({
+        brandId: c.var.brand.id,
+        id: quotationId,
+        revision: { target: "line", lineId, changes: c.req.valid("json") },
+      });
+      return c.json({ data: quotation });
+    })
+    .post("/:quotationId/confirm", validateId, validateConfirmation, async (c) => {
+      const quotation = await confirm.execute({
+        brandId: c.var.brand.id,
+        id: c.req.valid("param").quotationId,
+        ...c.req.valid("json"),
+      });
+      return c.json({ data: quotation });
+    });
 }

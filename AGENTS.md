@@ -49,7 +49,8 @@ and integration boundaries.
 - The backend is a modular monolith: one API, one database, organized by domain module.
 - Keep changes scoped to the issue being worked on. Discuss open architecture choices such as
   negotiation orchestration before committing to them.
-- Comments: write one only for information that cannot be inferred from the codebase itself, such as
-  the behavior of an external component that isn't documented. Otherwise the code is the source of
-  information: no comments that restate the code, label sections, or repeat what the docs in this repo
-  already say.
+- Add a short comment above every regular expression explaining what it matches and what any
+  captured values represent.
+- For other comments, include only information that cannot be inferred from the codebase, such as
+  undocumented behavior of an external component. Avoid comments that restate the code, label
+  sections, or repeat what the docs in this repo already say.

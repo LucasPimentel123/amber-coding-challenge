@@ -7,11 +7,19 @@ import SupplierAgent from "./application/services/supplier-agent.service";
 import RetryNegotiationUseCase from "./application/use-cases/retry-negotiation.usecase";
 import RunNegotiationUseCase from "./application/use-cases/run-negotiation.usecase";
 import StartNegotiationUseCase from "./application/use-cases/start-negotiation.usecase";
-import DrizzleNegotiationRepository from "./infrastructure/database/negotiation.repository";
+import DrizzleNegotiationRepository, {
+  type NegotiationOrders,
+} from "./infrastructure/database/negotiation.repository";
 import { negotiationRoutes } from "./interfaces/http/negotiations.routes";
 
-export function createNegotiationsModule({ llm }: { llm: LlmService }) {
-  const repository = new DrizzleNegotiationRepository(new BrandScopedDatabase(db));
+export function createNegotiationsModule({
+  llm,
+  orders,
+}: {
+  llm: LlmService;
+  orders: NegotiationOrders;
+}) {
+  const repository = new DrizzleNegotiationRepository(new BrandScopedDatabase(db), orders);
   const runner = new RunNegotiationUseCase({
     repository,
     brandAgent: new BrandAgent(llm),

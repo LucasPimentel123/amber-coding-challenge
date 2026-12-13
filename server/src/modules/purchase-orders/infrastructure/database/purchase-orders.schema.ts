@@ -29,10 +29,11 @@ export const purchaseOrders = pgTable(
     total: numeric().notNull(),
     leadTime: text().notNull(),
     paymentTerms: text().notNull(),
-    status: text({ enum: ["issued"] })
+    status: text({ enum: ["draft", "issued"] })
       .notNull()
-      .default("issued"),
-    issuedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+      .default("draft"),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    issuedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     unique("purchase_orders_brand_id_id_key").on(t.brandId, t.id),
@@ -47,7 +48,11 @@ export const purchaseOrders = pgTable(
       columns: [t.brandId, t.offerId],
       foreignColumns: [offers.brandId, offers.id],
     }).onDelete("restrict"),
-    check("purchase_orders_status_check", sql`${t.status} = 'issued'`),
+    check(
+      "purchase_orders_issuance_check",
+      sql`(${t.status} = 'draft' AND ${t.issuedAt} IS NULL)
+          OR (${t.status} = 'issued' AND ${t.issuedAt} IS NOT NULL)`,
+    ),
     check("purchase_orders_total_check", sql`${t.total} >= 0`),
     brandIsolationPolicy(t.brandId),
   ],

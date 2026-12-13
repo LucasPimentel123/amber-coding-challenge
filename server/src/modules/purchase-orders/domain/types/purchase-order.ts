@@ -1,17 +1,18 @@
 import type { NegotiationState } from "../../../negotiations/domain/types/negotiation";
 
-export interface IssuePurchaseOrder {
+export interface PurchaseOrderKey {
   brandId: string;
-  negotiationId: string;
-  offerId: string;
+  id: string;
 }
 
-export interface PurchaseOrderReceipt {
+export interface PurchaseOrder extends PurchaseOrderSnapshot {
   id: string;
+  quotationId: string;
   negotiationId: string;
   offerId: string;
-  status: "issued";
-  issuedAt: Date;
+  status: "draft" | "issued";
+  createdAt: Date;
+  issuedAt: Date | null;
 }
 
 export interface OrderSource {

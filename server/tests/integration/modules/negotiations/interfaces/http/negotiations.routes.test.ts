@@ -3,6 +3,7 @@ import { db } from "../../../../../../src/shared/infrastructure/database";
 import {
   negotiationMessages,
   offers,
+  purchaseOrders,
 } from "../../../../../../src/shared/infrastructure/database/schema";
 import { createBrand } from "../../../../__factories__/catalog.factories";
 import {
@@ -227,6 +228,7 @@ it("saves a completed explanation without a winner when every offer misses the d
     recommendation: { recommendedOfferId: null, justification: "No supplier meets the deadline." },
   });
   expect(data.recommendation.alternatives).toHaveLength(3);
+  expect(await db.select().from(purchaseOrders)).toHaveLength(0);
   expect((await db.select().from(offers)).every((offer) => !offer.eligible)).toBe(true);
 });
 

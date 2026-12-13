@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -39,9 +38,6 @@ function OrdersTableHeader() {
             {column.label}
           </TableHead>
         ))}
-        <TableHead className="h-9 px-4">
-          <span className="sr-only">Actions</span>
-        </TableHead>
       </TableRow>
     </TableHeader>
   );
@@ -49,6 +45,28 @@ function OrdersTableHeader() {
 
 function keepListPage({ page }: { page?: number }) {
   return { page };
+}
+
+interface OrderLinkProps {
+  brandSlug: string;
+  orderId: string;
+  isOpen?: boolean;
+}
+
+function OrderLink({ brandSlug, orderId, isOpen }: OrderLinkProps) {
+  const reference = orderReference(orderId);
+  return (
+    <Link
+      to="/$brandSlug/orders/$orderId"
+      params={{ brandSlug, orderId }}
+      search={keepListPage}
+      aria-current={isOpen ? "page" : undefined}
+      aria-label={`Review ${reference}`}
+      className="block w-fit max-w-full truncate font-mono text-[13px] font-medium text-link hover:underline"
+    >
+      {reference}
+    </Link>
+  );
 }
 
 function statusDetail(order: OrderSummary) {
@@ -81,49 +99,34 @@ export function OrdersTable({ brandSlug, orders, openOrderId, isUpdating }: Orde
     <Table aria-busy={isUpdating} className={cn("transition-opacity", isUpdating && "opacity-60")}>
       <OrdersTableHeader />
       <TableBody>
-        {orders.map((order) => {
-          const reference = orderReference(order.id);
-          return (
-            <TableRow key={order.id} className="align-top">
-              <TableCell className="px-4 py-3">
-                <span className="flex flex-col gap-0.5">
-                  <span className="font-mono text-[13px] font-medium">{reference}</span>
-                  <span className="text-xs text-muted-foreground">{order.supplierName}</span>
+        {orders.map((order) => (
+          <TableRow key={order.id} className="align-top">
+            <TableCell className="px-4 py-3">
+              <OrderLink brandSlug={brandSlug} orderId={order.id} />
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                {order.supplierName}
+              </span>
+            </TableCell>
+            <TableCell className="max-w-64 px-4 py-3">
+              <span className="flex flex-col gap-0.5">
+                <span className="truncate">{order.quotation.fileName ?? "—"}</span>
+                <span className="text-xs text-muted-foreground">
+                  Created {formatOrderDate(order.createdAt)}
                 </span>
-              </TableCell>
-              <TableCell className="max-w-64 px-4 py-3">
-                <span className="flex flex-col gap-0.5">
-                  <span className="truncate">{order.quotation.fileName ?? "—"}</span>
-                  <span className="text-xs text-muted-foreground">
-                    Created {formatOrderDate(order.createdAt)}
-                  </span>
-                </span>
-              </TableCell>
-              <TableCell className="px-4 py-3 text-zinc-600">{quantityLabel(order)}</TableCell>
-              <TableCell className="px-4 py-3 text-right tabular-nums">
-                {formatMoney({ amount: order.total, currency: order.currency })}
-              </TableCell>
-              <TableCell className="px-4 py-3">
-                <span className="flex flex-col items-start gap-1">
-                  <OrderStatusBadge status={order.status} />
-                  <span className="text-xs text-zinc-600">{statusDetail(order)}</span>
-                </span>
-              </TableCell>
-              <TableCell className="px-4 py-2 text-right">
-                <Button asChild variant="outline" size="sm">
-                  <Link
-                    to="/$brandSlug/orders/$orderId"
-                    params={{ brandSlug, orderId: order.id }}
-                    search={keepListPage}
-                    aria-label={`Review ${reference}`}
-                  >
-                    Review
-                  </Link>
-                </Button>
-              </TableCell>
-            </TableRow>
-          );
-        })}
+              </span>
+            </TableCell>
+            <TableCell className="px-4 py-3 text-zinc-600">{quantityLabel(order)}</TableCell>
+            <TableCell className="px-4 py-3 text-right tabular-nums">
+              {formatMoney({ amount: order.total, currency: order.currency })}
+            </TableCell>
+            <TableCell className="px-4 py-3">
+              <span className="flex flex-col items-start gap-1">
+                <OrderStatusBadge status={order.status} />
+                <span className="text-xs text-zinc-600">{statusDetail(order)}</span>
+              </span>
+            </TableCell>
+          </TableRow>
+        ))}
       </TableBody>
     </Table>
   );
@@ -157,28 +160,18 @@ function CompactOrdersTable({
       <TableBody>
         {orders.map((order) => {
           const isOpen = order.id === openOrderId;
-          const reference = orderReference(order.id);
           return (
             <TableRow
               key={order.id}
               data-state={isOpen ? "selected" : undefined}
               className="data-[state=selected]:bg-blue-50 data-[state=selected]:shadow-[inset_2px_0_0_var(--link)]"
             >
-              <TableCell className="max-w-0 p-0">
-                <Link
-                  to="/$brandSlug/orders/$orderId"
-                  params={{ brandSlug, orderId: order.id }}
-                  search={keepListPage}
-                  aria-current={isOpen ? "page" : undefined}
-                  aria-label={`Review ${reference}`}
-                  className="flex flex-col gap-0.5 px-4 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  <span className="truncate font-mono text-[13px] font-medium">{reference}</span>
-                  <span className="truncate text-xs text-muted-foreground tabular-nums">
-                    {order.supplierName} ·{" "}
-                    {formatMoney({ amount: order.total, currency: order.currency })}
-                  </span>
-                </Link>
+              <TableCell className="max-w-0 px-4 py-2.5">
+                <OrderLink brandSlug={brandSlug} orderId={order.id} isOpen={isOpen} />
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums">
+                  {order.supplierName} ·{" "}
+                  {formatMoney({ amount: order.total, currency: order.currency })}
+                </span>
               </TableCell>
               <TableCell className="w-0 px-4 py-2.5">
                 <OrderStatusBadge status={order.status} />
@@ -214,7 +207,6 @@ export function OrdersTableSkeleton() {
             <TableCell className="px-4">
               <Skeleton className="h-5 w-28 rounded-full" />
             </TableCell>
-            <TableCell className="px-4" />
           </TableRow>
         ))}
       </TableBody>

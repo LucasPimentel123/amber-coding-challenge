@@ -9,9 +9,9 @@ import { Button } from "@/components/ui/button";
 import { getNavSection } from "@/config/navigation";
 import { useActiveBrand } from "@/features/brands/use-active-brand";
 import {
-  NegotiationsTable,
-  NegotiationsTableSkeleton,
-} from "@/features/negotiations/negotiations-table";
+  NegotiationsList,
+  NegotiationsListSkeleton,
+} from "@/features/negotiations/negotiations-list";
 import {
   type NegotiationsPage as NegotiationsPageData,
   negotiationsQueryOptions,
@@ -32,25 +32,22 @@ export function NegotiationsPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="flex h-dvh flex-col">
       <PageHeader
         title={section.label}
-        description={
-          brand
-            ? `Confirmed quotes for ${brand.name}. Open one to let the brand agent negotiate it with suppliers.`
-            : undefined
-        }
+        description="Select a confirmed quote to open its negotiation workspace."
       />
-      <div className="flex flex-1 flex-col p-6">
-        <section aria-label="Negotiations" className="overflow-hidden rounded-lg border bg-card">
-          <NegotiationsResults
-            brandSlug={brandSlug}
-            brandName={brand?.name}
-            negotiations={negotiations}
-            onPageChange={setPage}
-          />
-        </section>
-      </div>
+      <section
+        aria-label="Negotiations"
+        className="@container flex min-h-0 flex-1 flex-col overflow-auto @max-[516px]:[&>nav]:gap-1.5 @max-[516px]:[&>nav]:px-4 @max-[516px]:[&>nav]:text-xs"
+      >
+        <NegotiationsResults
+          brandSlug={brandSlug}
+          brandName={brand?.name}
+          negotiations={negotiations}
+          onPageChange={setPage}
+        />
+      </section>
     </div>
   );
 }
@@ -69,7 +66,7 @@ function NegotiationsResults({
   onPageChange,
 }: NegotiationsResultsProps) {
   if (negotiations.isPending) {
-    return <NegotiationsTableSkeleton />;
+    return <NegotiationsListSkeleton />;
   }
 
   if (negotiations.isError) {
@@ -117,7 +114,8 @@ function NegotiationsResults({
 
   return (
     <>
-      <NegotiationsTable
+      <NegotiationsList
+        key={pagination.page}
         brandSlug={brandSlug}
         candidates={data}
         isUpdating={negotiations.isPlaceholderData}

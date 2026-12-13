@@ -1,7 +1,6 @@
 import type { LlmService } from "../../shared/domain/services/llm.service";
 import { db } from "../../shared/infrastructure/database";
 import BrandScopedDatabase from "../../shared/infrastructure/database/brand-scoped-database";
-import { createLlmService, LLM_PROVIDERS } from "../../shared/infrastructure/llm";
 import QuotationExtractionService from "./application/services/quotation-extraction.service";
 import QuotationProcessor from "./application/services/quotation-processor.service";
 import WorkbookIntakeService from "./application/services/workbook-intake.service";
@@ -16,11 +15,7 @@ import { logProcessingFailure } from "./infrastructure/log-processing-failure";
 import XlsxWorkbookReader from "./infrastructure/xlsx/xlsx-workbook-reader";
 import { quotationRoutes } from "./interfaces/http/quotations.routes";
 
-export function createQuotationsModule({
-  llm = createLlmService({ provider: LLM_PROVIDERS.openai }),
-}: {
-  llm?: LlmService;
-} = {}) {
+export function createQuotationsModule({ llm }: { llm: LlmService }) {
   const repository = new DrizzleQuotationRepository(new BrandScopedDatabase(db));
   const processQuotation = new ProcessQuotationUseCase({
     logFailure: logProcessingFailure,

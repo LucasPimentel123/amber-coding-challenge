@@ -1,6 +1,8 @@
+export const BASELINE_SUPPLIER = 1;
+
 export const SUPPLIER_PROFILES = [
   {
-    supplier: 1,
+    supplier: BASELINE_SUPPLIER,
     qualityRating: 4.0,
     minimumLeadTimeDays: 50,
     minimumPaymentTerms: "33/33/33",
@@ -24,6 +26,10 @@ export const SUPPLIER_PROFILES = [
 
 type SupplierProfile = (typeof SUPPLIER_PROFILES)[number];
 export type Supplier = SupplierProfile["supplier"];
+
+export function supplierName({ supplier }: { supplier: Supplier }) {
+  return `Supplier ${supplier}`;
+}
 
 export function supplierTerms({ profile, sample }: { profile: SupplierProfile; sample: number }) {
   const {

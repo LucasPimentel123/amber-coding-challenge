@@ -1,6 +1,76 @@
+import type { Supplier } from "../rules/supplier-profiles";
+
 export const NEGOTIATION_STATUSES = ["ready", "running", "completed", "failed"] as const;
 export const MESSAGE_SENDERS = ["brand", "supplier"] as const;
-export const DEFAULT_MAX_ROUNDS = 2;
+export const MIN_ROUNDS = 2;
+export const DEFAULT_MAX_ROUNDS = 3;
 
 export type NegotiationStatus = (typeof NEGOTIATION_STATUSES)[number];
 export type MessageSender = (typeof MESSAGE_SENDERS)[number];
+
+export interface BasketLine {
+  lineId: number;
+  productVariantId: string;
+  sku: string;
+  quantity: number;
+  unitPrice: string;
+  total: string;
+}
+
+export interface Basket {
+  currency: string;
+  leadTime: string | null;
+  paymentTerms: string | null;
+  lines: BasketLine[];
+  total: string;
+}
+
+export interface Offer extends Basket {
+  leadTime: string;
+  paymentTerms: string;
+  ineligibilityReasons: string[];
+}
+
+export interface Participant {
+  supplier: Supplier;
+  qualityRating: number;
+  capacityPercent: number;
+}
+
+export interface PrivateTerms {
+  minimumPriceMultiplier: number;
+  minimumLeadTimeDays: number;
+  minimumPaymentTerms: string;
+}
+
+export interface BrandRequest {
+  supplier: Supplier;
+  strategy: string;
+  message: string;
+}
+
+export interface SupplierReply {
+  message: string;
+  offer: Offer;
+}
+
+export interface Turn extends BrandRequest {
+  id: string;
+  round: number;
+  reply: (SupplierReply & { offerId: string; eligible: boolean }) | null;
+}
+
+export interface NegotiationState {
+  id: string;
+  scenarioId: string;
+  status: NegotiationStatus;
+  completedAt: Date | null;
+  currentRound: number;
+  maxRounds: number;
+  failure: string | null;
+  finishJustification: string | null;
+  buyerInstructions: string | null;
+  suppliers: Participant[];
+  baseline: Basket;
+  turns: Turn[];
+}

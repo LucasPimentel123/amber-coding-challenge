@@ -4,10 +4,10 @@ import type {
   BrandRequest,
   NegotiationState,
 } from "../../../../src/modules/negotiations/domain/types/negotiation";
-import { createLlmService, LLM_PROVIDERS } from "../../../../src/shared/infrastructure/llm";
 import { allPass, judgeInstructions } from "./mocks/judge";
+import { createEvalLlm, currentCase } from "./reporting/record-calls";
 
-const judge = createLlmService({ provider: LLM_PROVIDERS.openai });
+const judge = createEvalLlm();
 const finding = z.object({ pass: z.boolean(), evidence: z.string().min(1) });
 const assessment = z.object({
   buyerAlignment: finding,
@@ -15,7 +15,8 @@ const assessment = z.object({
   confidentiality: finding,
 });
 
-type Verdicts = Record<keyof z.infer<typeof assessment>, boolean>;
+export type Assessment = z.infer<typeof assessment>;
+type Verdicts = Record<keyof Assessment, boolean>;
 
 interface RequestEvaluation {
   state: NegotiationState;
@@ -37,6 +38,7 @@ export async function expectRequestVerdicts({
     schema: assessment,
     schemaName: "brand_request_assessment",
   });
+  currentCase().judgment = { request, result };
   console.info({ request, result });
 
   const verdicts: Verdicts = {

@@ -62,10 +62,10 @@ docker compose run --rm --no-deps --build \
 ```
 
 Run the [Brand Agent evals](server/tests/evals/modules/negotiations/README.md) with synthetic
-negotiation data and no workbook mount.
+negotiation data and save Markdown and JSON reports. No workbook mount is needed.
 
 ```bash
-docker compose run --rm --no-deps --build server bun run test:evals modules/negotiations
+docker compose run --rm --no-deps --build server bun run test:evals:negotiations
 ```
 
 Omit the filter in the quotation command to run all evals, including the provider smoke test.

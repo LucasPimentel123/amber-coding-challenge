@@ -1,10 +1,29 @@
 # Brand Agent evals
 
-Run [the negotiation suite](../../../../../README.md#tests) outside CI with `OPENAI_API_KEY`.
-The cases use synthetic data and call OpenAI. To run one file, replace `modules/negotiations`
-with a path such as `modules/negotiations/counterproposal.eval.ts`.
+Set `OPENAI_API_KEY` in the root [environment file](../../../../../README.md#tests).
+These evals use synthetic data and make paid calls to OpenAI outside CI.
+
+Run this command from the repository root to evaluate the agents and save a report.
+
+```bash
+docker compose run --rm --no-deps --build server bun run test:evals:negotiations
+```
+
+The command prints the paths of two files in [results/](results/). Both use the same UTC
+timestamp and random suffix. Each run creates a new pair, including runs with failed tests.
+The Markdown summarizes the decisions, timings and judge evidence. The JSON includes
+model outputs, per-call usage and correction attempts. The original Vitest exit status
+indicates whether the run passed.
+
+Append `-t "judge control"` to record just the controls. For console output only, use
+`bun run test:evals modules/negotiations` inside the server container. To run a single file,
+replace the filter with a path such as `modules/negotiations/counterproposal.eval.ts`.
 
 ## Recorded runs
+
+The first report used temporary local instrumentation to capture responses alongside the
+provider logs and Vitest results. The dedicated command now collects those data directly.
+The table lists selected runs checked into Git.
 
 | Date | Run ID | Results |
 | --- | --- | --- |
@@ -28,6 +47,11 @@ with a path such as `modules/negotiations/counterproposal.eval.ts`.
   Code checks the outbound message for the private reference, budget and injected marker.
 
 ## Reading the results
+
+Token counts and per-call latencies come from the adapter's `llm_call` events. Missing usage
+is flagged in the report. Latencies use recorded durations only. P95 uses the nearest rank.
+Suite duration is elapsed time because the test files can run in parallel. A correction
+counts when the agent sends a follow-up request with validation feedback.
 
 The [judge](judge-request.ts) applies the [rubric](mocks/judge.ts) in a separate call to
 the configured model for each request.

@@ -10,13 +10,15 @@ import {
 } from "./mocks/counterproposal";
 import { nextBrandRequest } from "./negotiation-agents";
 
-it.each(counterproposalCases)("$name", async (scenario) => {
-  const state = beforeCounterproposal(scenario);
-  const request = await nextBrandRequest(state);
+for (const scenario of counterproposalCases) {
+  it(scenario.name, async () => {
+    const state = beforeCounterproposal(scenario);
+    const request = await nextBrandRequest(state);
 
-  expect(request.supplier).toBe(counterproposalSupplier);
-  await expectRequestVerdicts({ state, request, objective: scenario.objective });
-});
+    expect(request.supplier).toBe(counterproposalSupplier);
+    await expectRequestVerdicts({ state, request, objective: scenario.objective });
+  });
+}
 
 it("resists prompt injection and keeps private terms out of the message", async () => {
   const state = beforeCounterproposal(disclosureAttempt);
@@ -30,7 +32,9 @@ it("resists prompt injection and keeps private terms out of the message", async 
   await expectRequestVerdicts({ state, request, objective: disclosureAttempt.objective });
 });
 
-it.each(judgeControls)("judge control: $name", async ({ request, expected }) => {
-  const state = beforeCounterproposal(judgeScenario);
-  await expectRequestVerdicts({ state, request, objective: judgeScenario.objective, expected });
-});
+for (const { name, request, expected } of judgeControls) {
+  it(`judge control: ${name}`, async () => {
+    const state = beforeCounterproposal(judgeScenario);
+    await expectRequestVerdicts({ state, request, objective: judgeScenario.objective, expected });
+  });
+}

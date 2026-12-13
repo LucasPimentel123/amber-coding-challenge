@@ -13,7 +13,8 @@
     "test:unit": "bun --bun vitest run --project unit",
     "test:integration": "bun --bun vitest run --project integration",
     "test:watch": "bun --bun vitest",
-    "test:evals": "bun --bun vitest run --config vitest.evals.config.ts"
+    "test:evals": "bun --bun vitest run --config vitest.evals.config.ts",
+    "test:evals:negotiations": "bun run test:evals modules/negotiations --reporter=default --reporter=./tests/evals/modules/negotiations/reporting/reporter.ts"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.1",

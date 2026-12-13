@@ -12,9 +12,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatMoney, formatUnits } from "@/features/negotiations/format";
-import { formatOrderDate, formatOrderDateTime, orderReference } from "@/features/orders/format";
+import {
+  formatOrderDate,
+  formatOrderDateTime,
+  formatUnitPrice,
+  orderReference,
+} from "@/features/orders/format";
 import { OrderStatusBadge } from "@/features/orders/order-status";
-import { type Order, useExecuteOrder } from "@/features/orders/orders.queries";
+import { type Order, useExecuteOrder, useIsExecutingOrder } from "@/features/orders/orders.queries";
 import { OrderTimeline } from "@/features/orders/review/order-timeline";
 import { formatPercent, plural } from "@/features/quotes/review/format";
 import { ApiError, describeError } from "@/lib/api/client";
@@ -117,7 +122,7 @@ function ProductsTable({ order }: { order: Order }) {
                 {formatUnits(line.quantity)}
               </TableCell>
               <TableCell className="px-3 py-2.5 text-right tabular-nums">
-                {money(line.unitPrice)}
+                {formatUnitPrice({ amount: line.unitPrice, currency: order.currency })}
               </TableCell>
               <TableCell className="px-3 py-2.5 text-right text-zinc-600 tabular-nums">
                 {line.discountPercent ? formatPercent(line.discountPercent) : "—"}
@@ -150,7 +155,9 @@ function ProductsTable({ order }: { order: Order }) {
 
 function ExecuteFooter({ order }: { order: Order }) {
   const { brandSlug } = route.useParams();
-  const execute = useExecuteOrder({ brandSlug, orderId: order.id });
+  const input = { brandSlug, orderId: order.id };
+  const execute = useExecuteOrder(input);
+  const isExecuting = useIsExecutingOrder(input);
 
   return (
     <div className="flex flex-wrap items-center gap-3 border-t bg-background px-6 py-3">
@@ -175,9 +182,9 @@ function ExecuteFooter({ order }: { order: Order }) {
           {orderReference(order.id)} executed on {formatOrderDateTime(order.issuedAt)}
         </p>
       ) : (
-        <Button disabled={execute.isPending} onClick={() => execute.mutate()}>
-          {execute.isPending ? <LoaderCircle className="animate-spin" /> : null}
-          {execute.isPending ? "Executing…" : "Execute purchase order"}
+        <Button disabled={isExecuting} onClick={() => execute.mutate()}>
+          {isExecuting ? <LoaderCircle className="animate-spin" /> : null}
+          {isExecuting ? "Executing…" : "Execute purchase order"}
         </Button>
       )}
     </div>

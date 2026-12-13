@@ -128,6 +128,91 @@ describe("Orders page", () => {
     );
   });
 
+  it("keeps a pending execution blocked after the drawer is closed and reopened", async () => {
+    const api = useOrderApi();
+    const response = deferred();
+    let executions = 0;
+    server.use(
+      executeOrderHandler(async () => {
+        executions += 1;
+        await response.promise;
+        const issued = anIssuedOrder();
+        api.issue(issued);
+        return issued;
+      }),
+    );
+    const { user } = renderApp(`/valden/orders/${order.id}`);
+    const firstReview = await findDrawer();
+    await user.click(await firstReview.findByRole("button", { name: "Execute purchase order" }));
+
+    await user.click(firstReview.getByRole("link", { name: "Close review" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("complementary", { name: "Purchase order review" }),
+      ).not.toBeInTheDocument(),
+    );
+    await user.click(await screen.findByRole("link", { name: `Review ${reference}` }));
+    const review = await findDrawer();
+
+    expect(await review.findByRole("button", { name: "Executing…" })).toBeDisabled();
+
+    await act(async () => response.resolve());
+
+    expect(await review.findByRole("status")).toHaveTextContent(`${reference} executed on`);
+    expect(executions).toBe(1);
+  });
+
+  it("shows unit prices with the precision the supplier quoted", async () => {
+    useOrderApi({
+      current: anOrder({
+        total: "911.11",
+        lines: [
+          {
+            position: 1,
+            productVariantId: "7b2e2d4f-0000-4000-8000-000000000001",
+            sku: "AK003-FNV-M",
+            description: "Wool Blend Hoodie",
+            quantity: 100,
+            unitPrice: "10.1234",
+            discountPercent: "10",
+            total: "911.11",
+          },
+        ],
+      }),
+    });
+    renderApp(`/valden/orders/${order.id}`);
+    const review = await findDrawer();
+
+    const line = within(
+      (await review.findByText("Wool Blend Hoodie")).closest("tr") ?? document.body,
+    );
+    expect(line.getByText("$10.1234")).toBeInTheDocument();
+    expect(line.getByText("10%")).toBeInTheDocument();
+    expect(line.getByText("$911.11")).toBeInTheDocument();
+  });
+
+  it("reads the list again on every visit to show a draft created meanwhile", async () => {
+    let orders: Order[] = [];
+    server.use(
+      brandsHandler(),
+      ordersHandler(() => anOrdersPage(orders.map((current) => anOrderSummary(current)))),
+      workspaceHandler(() => workspace),
+    );
+    const { router } = renderApp("/valden/orders");
+    await screen.findByRole("heading", { name: "No purchase orders for Valden yet" });
+
+    orders = [order];
+    await act(() =>
+      router.navigate({
+        to: "/$brandSlug/negotiations/$quotationId",
+        params: { brandSlug: "valden", quotationId: order.quotationId },
+      }),
+    );
+    await act(() => router.navigate({ to: "/$brandSlug/orders", params: { brandSlug: "valden" } }));
+
+    expect(await screen.findByText(reference)).toBeInTheDocument();
+  });
+
   it("keeps the draft and sends the buyer back to the negotiation when the offer is stale", async () => {
     useOrderApi();
     server.use(

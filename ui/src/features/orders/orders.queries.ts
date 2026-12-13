@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 
 import { brandKeys, keepPreviousDataOfBrand } from "@/features/brands/brands.queries";
@@ -34,6 +34,7 @@ export const orderKeys = {
     [...orderKeys.lists(brandSlug), params] as const,
   detail: ({ brandSlug, orderId }: OrderInput) =>
     [...orderKeys.all(brandSlug), "detail", orderId] as const,
+  execution: (input: OrderInput) => [...orderKeys.detail(input), "execute"] as const,
 };
 
 export function ordersQueryOptions({ brandSlug, params }: OrdersListInput) {
@@ -61,6 +62,7 @@ export function orderQueryOptions({ brandSlug, orderId }: OrderInput) {
 export function useExecuteOrder({ brandSlug, orderId }: OrderInput) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: orderKeys.execution({ brandSlug, orderId }),
     mutationFn: async () =>
       (await request(orderEndpoint.execute.$post({ param: { brandSlug, id: orderId }, json: {} })))
         .data,
@@ -76,4 +78,9 @@ export function useExecuteOrder({ brandSlug, orderId }: OrderInput) {
       await Promise.all(stale.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     },
   });
+}
+
+/** Spans drawer remounts, unlike the `isPending` of one `useExecuteOrder` instance. */
+export function useIsExecutingOrder(input: OrderInput) {
+  return useIsMutating({ mutationKey: orderKeys.execution(input) }) > 0;
 }

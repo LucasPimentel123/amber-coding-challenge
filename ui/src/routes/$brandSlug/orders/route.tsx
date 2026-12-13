@@ -9,9 +9,12 @@ export const Route = createFileRoute("/$brandSlug/orders")({
   search: { middlewares: [stripSearchParams(PAGE_SEARCH_DEFAULTS)] },
   loaderDeps: ({ search }) => ({ page: search.page }),
   loader: ({ context, params, deps }) => {
-    void context.queryClient.prefetchQuery(
-      ordersQueryOptions({ brandSlug: params.brandSlug, params: deps }),
-    );
+    // Drafts are created by the negotiation, outside this page's queries, so the list is read again
+    // on every visit instead of waiting for it to go stale.
+    void context.queryClient.prefetchQuery({
+      ...ordersQueryOptions({ brandSlug: params.brandSlug, params: deps }),
+      staleTime: 0,
+    });
   },
   component: OrdersPage,
 });

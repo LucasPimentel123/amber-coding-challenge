@@ -1,14 +1,23 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, sql } from "drizzle-orm";
+import { pageOffset, toPagination } from "../../../../shared/domain/rules/pagination";
+import type { PageRequest, Pagination } from "../../../../shared/domain/types/page";
 import { NotFoundException } from "../../../../shared/exceptions/not-found.exception";
 import type { Tx } from "../../../../shared/infrastructure/database";
 import type BrandScopedDatabase from "../../../../shared/infrastructure/database/brand-scoped-database";
 import { negotiations } from "../../../negotiations/infrastructure/database/negotiations.schema";
-import { quoteScenarios } from "../../../quotations/infrastructure/database/quotations.schema";
+import {
+  quotes,
+  quoteScenarios,
+} from "../../../quotations/infrastructure/database/quotations.schema";
 import type {
   OrderExecution,
   PurchaseOrderRepository,
 } from "../../domain/repositories/purchase-order.repository.interface";
-import type { PurchaseOrder, PurchaseOrderKey } from "../../domain/types/purchase-order";
+import type {
+  PurchaseOrder,
+  PurchaseOrderKey,
+  PurchaseOrderSummary,
+} from "../../domain/types/purchase-order";
 import { loadSource } from "./order-source";
 import { purchaseOrderLines, purchaseOrders } from "./purchase-orders.schema";
 
@@ -21,6 +30,13 @@ export default class DrizzlePurchaseOrderRepository implements PurchaseOrderRepo
     return this.database.run({
       brandId: key.brandId,
       work: (tx) => readOrder({ ...key, tx }),
+    });
+  }
+
+  list({ brandId, ...page }: PageRequest & { brandId: string }) {
+    return this.database.run({
+      brandId,
+      work: (tx) => readSummaries({ tx, brandId, ...page }),
     });
   }
 
@@ -86,6 +102,62 @@ async function readOrder({
   const { brandId: _, ...order } = record.order;
   const lines = await readLines({ tx, brandId, id });
   return { ...order, quotationId: record.quotationId, lines };
+}
+
+async function readSummaries({
+  tx,
+  brandId,
+  ...page
+}: PageRequest & { tx: Tx; brandId: string }): Promise<{
+  data: PurchaseOrderSummary[];
+  pagination: Pagination;
+}> {
+  const ofBrand = eq(purchaseOrders.brandId, brandId);
+  const [{ total }] = await tx.select({ total: count() }).from(purchaseOrders).where(ofBrand);
+  const basket = lineTotals({ tx, brandId });
+  const rows = await tx
+    .select({
+      id: purchaseOrders.id,
+      status: purchaseOrders.status,
+      supplierName: purchaseOrders.supplierName,
+      currency: purchaseOrders.currency,
+      total: purchaseOrders.total,
+      createdAt: purchaseOrders.createdAt,
+      issuedAt: purchaseOrders.issuedAt,
+      quotation: { id: quotes.id, fileName: quotes.fileName },
+      lineCount: basket.lineCount,
+      units: basket.units,
+    })
+    .from(purchaseOrders)
+    .innerJoin(
+      negotiations,
+      and(eq(negotiations.brandId, brandId), eq(negotiations.id, purchaseOrders.negotiationId)),
+    )
+    .innerJoin(
+      quoteScenarios,
+      and(eq(quoteScenarios.brandId, brandId), eq(quoteScenarios.id, negotiations.scenarioId)),
+    )
+    .innerJoin(quotes, and(eq(quotes.brandId, brandId), eq(quotes.id, quoteScenarios.quoteId)))
+    .innerJoin(basket, eq(basket.purchaseOrderId, purchaseOrders.id))
+    .where(ofBrand)
+    .orderBy(desc(purchaseOrders.createdAt), desc(purchaseOrders.id))
+    .limit(page.pageSize)
+    .offset(pageOffset(page));
+  const data = rows.map((row) => ({ ...row, units: Number(row.units) }));
+  return { data, pagination: toPagination({ ...page, total }) };
+}
+
+function lineTotals({ tx, brandId }: { tx: Tx; brandId: string }) {
+  return tx
+    .select({
+      purchaseOrderId: purchaseOrderLines.purchaseOrderId,
+      lineCount: count().as("line_count"),
+      units: sql<string>`sum(${purchaseOrderLines.quantity})`.as("units"),
+    })
+    .from(purchaseOrderLines)
+    .where(eq(purchaseOrderLines.brandId, brandId))
+    .groupBy(purchaseOrderLines.purchaseOrderId)
+    .as("line_totals");
 }
 
 async function readLines({ tx, brandId, id }: OrderRead) {

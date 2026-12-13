@@ -359,6 +359,38 @@ it("rolls back the recommendation and draft together and permits a clean retry",
   await expectDraft();
 });
 
+it("lists the brand's orders with their quotation and basket, before and after execution", async () => {
+  const { execute, request, slug, orderId, quoteId, offer } = await completedNegotiation();
+  const list = (brand = slug) => request(`/api/brands/${brand}/purchase-orders?page=1&pageSize=20`);
+  const summary = {
+    id: orderId,
+    supplierName: "Supplier 3",
+    currency: "USD",
+    total: offer.total,
+    createdAt: expect.any(String),
+    quotation: { id: quoteId, fileName: expect.any(String) },
+    lineCount: 1,
+    units: 100,
+  };
+  expect(await list()).toEqual({
+    status: 200,
+    data: [{ ...summary, status: "draft", issuedAt: null }],
+    pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+  });
+
+  await execute();
+  expect((await list()).data).toEqual([
+    { ...summary, status: "issued", issuedAt: expect.any(String) },
+  ]);
+
+  const other = await createBrand();
+  expect(await list(other.slug)).toEqual({
+    status: 200,
+    data: [],
+    pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+  });
+});
+
 it("isolates read and execution by brand and applies RLS to both tables", async () => {
   const { execute, get } = await completedNegotiation();
   const other = await createBrand();

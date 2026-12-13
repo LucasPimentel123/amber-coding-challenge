@@ -8,6 +8,7 @@ import {
   quotes,
   quoteScenarios,
 } from "../../../quotations/infrastructure/database/quotations.schema";
+import type { PageRequest } from "../../../../shared/domain/types/page";
 import type {
   NegotiationKey,
   RecordReply,
@@ -30,6 +31,7 @@ import {
   offers,
 } from "./negotiations.schema";
 import { byNegotiation, participants, readNegotiation } from "./read-negotiation";
+import { readCandidates, readWorkspace } from "./read-workspace";
 
 export default class DrizzleNegotiationRepository implements NegotiationRepository {
   constructor(private readonly database: BrandScopedDatabase) {}
@@ -61,6 +63,20 @@ export default class DrizzleNegotiationRepository implements NegotiationReposito
     return this.database.run({
       brandId: key.brandId,
       work: (tx) => readNegotiation({ ...key, tx }),
+    });
+  }
+
+  listCandidates(input: PageRequest & { brandId: string }) {
+    return this.database.run({
+      brandId: input.brandId,
+      work: (tx) => readCandidates({ ...input, tx }),
+    });
+  }
+
+  findWorkspace(input: { brandId: string; quotationId: string }) {
+    return this.database.run({
+      brandId: input.brandId,
+      work: (tx) => readWorkspace({ ...input, tx }),
     });
   }
 

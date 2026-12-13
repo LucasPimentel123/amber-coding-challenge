@@ -2,6 +2,10 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { rejectInvalidRequest } from "../../../../shared/interfaces/http/validation";
 import type { BrandScopeEnv } from "../../../catalog/interfaces/http/brand-scope.middleware";
+import {
+  listRequest,
+  quotationRequest,
+} from "../../../quotations/interfaces/http/requests/quotation.request";
 import type RetryNegotiationUseCase from "../../application/use-cases/retry-negotiation.usecase";
 import type StartNegotiationUseCase from "../../application/use-cases/start-negotiation.usecase";
 import type { NegotiationRepository } from "../../domain/repositories/negotiation.repository.interface";
@@ -17,6 +21,8 @@ interface NegotiationRouteDependencies {
 export function negotiationRoutes({ start, retry, repository }: NegotiationRouteDependencies) {
   const validateStart = zValidator("json", startNegotiationRequest, rejectInvalidRequest);
   const validateId = zValidator("param", negotiationRequest, rejectInvalidRequest);
+  const validatePage = zValidator("query", listRequest, rejectInvalidRequest);
+  const validateQuotationId = zValidator("param", quotationRequest, rejectInvalidRequest);
 
   return new Hono<BrandScopeEnv>()
     .post("/negotiations", validateStart, async (c) => {
@@ -25,6 +31,20 @@ export function negotiationRoutes({ start, retry, repository }: NegotiationRoute
         ...c.req.valid("json"),
       });
       return c.json({ data: negotiation }, startResponseStatus(negotiation));
+    })
+    .get("/negotiations", validatePage, async (c) => {
+      const candidates = await repository.listCandidates({
+        brandId: c.var.brand.id,
+        ...c.req.valid("query"),
+      });
+      return c.json(candidates);
+    })
+    .get("/quotations/:quotationId/negotiation", validateQuotationId, async (c) => {
+      const workspace = await repository.findWorkspace({
+        brandId: c.var.brand.id,
+        quotationId: c.req.valid("param").quotationId,
+      });
+      return c.json({ data: workspace });
     })
     .get("/negotiations/:negotiationId", validateId, async (c) => {
       const negotiation = await repository.load({

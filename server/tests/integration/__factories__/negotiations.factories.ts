@@ -97,5 +97,17 @@ export async function setupNegotiation(answers: unknown[]) {
       body: JSON.stringify({ scenarioId, buyerInstructions }),
     });
   const repository = new DrizzleNegotiationRepository(new BrandScopedDatabase(db));
-  return { ...server, slug, start, path, request, llm, repository, key: { brandId, ...input } };
+  const workspace = `/api/brands/${slug}/quotations/${quoteId}/negotiation`;
+  return {
+    ...server,
+    slug,
+    start,
+    path,
+    workspace,
+    request,
+    llm,
+    repository,
+    quoteId,
+    key: { brandId, ...input },
+  };
 }

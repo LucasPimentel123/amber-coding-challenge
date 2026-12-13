@@ -348,8 +348,10 @@ Amber validates offers against the confirmed basket and reported capacity. Ranki
 also apply the buyer's constraints. Checking how well suppliers respect their private lead time
 and payment limits belongs in simulation evals. These limits stay out of eligibility and ranking.
 
-In #39, Supplier 2 will report a drop from 100% to 60% capacity when the brand contacts it
+Supplier 2 reports a drop from 100% to 60% capacity when the brand contacts it
 in round two. The brand can contact suppliers in any order and learns of the change from that reply.
+We round down once across the whole basket. The new capacity, reply, partial offer and reassessment
+of earlier offers commit together. A retry before that commit uses the same limit privately.
 We keep the original messages and quoted terms. The message round and `capacityChangedAt`
 identify which offers predate the change. `ineligibilityReasons` describes the current assessment.
 When explaining a first-round offer, exclude the later capacity restriction from its original

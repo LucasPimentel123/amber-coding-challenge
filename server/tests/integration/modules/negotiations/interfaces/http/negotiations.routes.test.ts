@@ -43,7 +43,8 @@ const reply = (supplier: number, quantity = 100) => ({
     quantities: [{ lineId: 1, quantity }],
   },
 });
-const rounds = (order: number[]) => order.flatMap((id) => [contact(id), reply(id)]);
+const round = (number: number, order: number[]) =>
+  order.flatMap((id) => [contact(id), reply(id, id === 2 && number >= 2 ? 60 : 100)]);
 
 async function setup(answers: unknown[]) {
   const llm = new FakeLlmService({ answers });
@@ -92,7 +93,11 @@ async function setup(answers: unknown[]) {
 }
 
 it("treats a whitespace-only note as omitted on the first request and subsequent starts", async () => {
-  const { start, drained, path, request, llm } = await setup([...rounds([2, 3, 1, 2, 3]), finish]);
+  const { start, drained, path, request, llm } = await setup([
+    ...round(1, [2, 3]),
+    ...round(2, [1, 2, 3]),
+    finish,
+  ]);
   const first = await start({ buyerInstructions: "  \n\t " });
   await drained();
   expect(first.status).toBe(202);
@@ -104,7 +109,11 @@ it("treats a whitespace-only note as omitted on the first request and subsequent
 });
 
 it("limits the trimmed buyer note to 2,000 characters", async () => {
-  const { start, drained, llm } = await setup([...rounds([2, 3, 1, 2, 3]), finish]);
+  const { start, drained, llm } = await setup([
+    ...round(1, [2, 3]),
+    ...round(2, [1, 2, 3]),
+    finish,
+  ]);
   const buyerInstructions = "a".repeat(2_000);
   const tooLong = await start({ buyerInstructions: buyerInstructions + "b" });
   await drained();
@@ -123,7 +132,8 @@ it("limits the trimmed buyer note to 2,000 characters", async () => {
 it("negotiates in the chosen order and keeps each conversation and private profile isolated", async () => {
   const order = [3, 2, 1, 3, 2];
   const { start, path, request, drained, llm, key, repository } = await setup([
-    ...rounds(order),
+    ...round(1, [3, 2]),
+    ...round(2, [1, 3, 2]),
     finish,
   ]);
   const [first, second] = await Promise.all([start(), start()]);
@@ -149,6 +159,32 @@ it("negotiates in the chosen order and keeps each conversation and private profi
   expect(llm.toolRequests.every((r) => r.user === note)).toBe(true);
   expect(llm.toolRequests.map((r) => r.tools.length)).toEqual([1, 1, 1, 1, 1, 2]);
   expect(llm.toolRequests[4].history).toHaveLength(4);
+  for (const request of llm.toolRequests.slice(0, 5)) {
+    expect(JSON.parse(request.context).suppliers[1]).toMatchObject({
+      supplier: 2,
+      capacityPercent: 100,
+      capacityChangedAt: null,
+    });
+    expect(request.instructions).not.toContain("reduced capacity");
+  }
+  const decision = llm.toolRequests[5];
+  expect(JSON.parse(decision.context).suppliers[1]).toEqual(data.suppliers[1]);
+  expect(decision.instructions).toContain("reduced capacity");
+  expect(decision.history[4].result).toContain("60%");
+  expect(data.suppliers[1]).toMatchObject({
+    capacityPercent: 60,
+    capacityChangedAt: expect.any(String),
+  });
+  expect(data.turns[1].reply).toMatchObject({
+    message: "Reply from 2",
+    eligible: false,
+    offer: { lines: [{ quantity: 100 }], ineligibilityReasons: ["insufficient_capacity"] },
+  });
+  expect(data.turns[4].reply).toMatchObject({
+    message: expect.stringContaining("60%"),
+    eligible: false,
+    offer: { lines: [{ quantity: 60 }], ineligibilityReasons: ["insufficient_capacity"] },
+  });
   expect(JSON.stringify([data, llm.toolRequests])).not.toMatch(
     /minimumPrice|minimumLead|minimumPayment|floor|markupPercent/,
   );
@@ -174,8 +210,10 @@ it("negotiates in the chosen order and keeps each conversation and private profi
       supplier: context.supplier,
     });
     expect(Number(context.lines[0].floor)).toBeCloseTo(9.5 * terms.minimumPriceMultiplier);
+    const quantity = index === 4 ? 60 : 100;
+    expect(context.maxUnits).toBe(quantity);
     expect(Number(data.turns[index].reply.offer.total)).toBeCloseTo(
-      950 * terms.minimumPriceMultiplier * 1.1,
+      9.5 * quantity * terms.minimumPriceMultiplier * 1.1,
       1,
     );
   }
@@ -193,7 +231,9 @@ it("rejects early finish and duplicate contacts, then completes a full third rou
     contact(2),
     reply(2),
     contact(2),
-    ...rounds([3, 2, 3, 1, 3, 1, 2]),
+    ...round(1, [3]),
+    ...round(2, [2, 3, 1]),
+    ...round(3, [3, 1, 2]),
   ]);
   const result = await start();
   await drained();
@@ -201,6 +241,9 @@ it("rejects early finish and duplicate contacts, then completes a full third rou
   expect(data).toMatchObject({ status: "completed", currentRound: 3, finishJustification: null });
   expect(data.turns).toHaveLength(8);
   expect(llm.requests).toHaveLength(8);
+  expect(JSON.parse(llm.requests[7].input)).toMatchObject({ supplier: 2, round: 3, maxUnits: 60 });
+  expect(JSON.parse(llm.requests[7].input)).not.toHaveProperty("openingStatement");
+  expect(data.turns[7].reply).toMatchObject({ message: "Reply from 2", eligible: false });
   expect(llm.toolRequests.at(-1)?.tools).toHaveLength(1);
   expect(await db.select().from(offers)).toHaveLength(8);
 });
@@ -214,7 +257,8 @@ it("corrects a negative markup before saving the supplier reply", async () => {
     contact(2),
     invalid,
     corrected,
-    ...rounds([3, 1, 2, 3]),
+    ...round(1, [3]),
+    ...round(2, [1, 2, 3]),
     finish,
   ]);
   const result = await start();
@@ -233,13 +277,14 @@ it("corrects a negative markup before saving the supplier reply", async () => {
 
 it("corrects an invalid offer once, then retries only the pending supplier after a failure", async () => {
   const { start, drained, request, path, llm } = await setup([
-    ...rounds([2]),
+    contact(2),
+    reply(2, 50),
     contact(3),
     reply(3, 101),
     reply(3, 102),
     reply(3, 101),
     reply(3, 90),
-    ...rounds([1, 2, 3]),
+    ...round(2, [1, 2, 3]),
     finish,
   ]);
   const result = await start();
@@ -265,10 +310,101 @@ it("corrects an invalid offer once, then retries only the pending supplier after
   expect(await db.select().from(offers)).toHaveLength(5);
 });
 
+it("reveals the new limit only with a valid reply and resumes on either side of that commit", async () => {
+  const { start, path, request, drained, llm, repository, recoverNegotiations, key } = await setup([
+    ...round(1, [2, 3]),
+    contact(2),
+    reply(2, 61),
+    reply(2, 100),
+    reply(2, 60),
+    new Error("Interrupted after the updated offer"),
+    ...round(2, [3, 1]),
+    finish,
+  ]);
+  const {
+    data: { id },
+  } = await start();
+  const url = path + "/" + id;
+  await drained();
+  const pending = (await request(url)).data;
+  expect(pending).toMatchObject({ status: "failed", failure: "invalid_output", currentRound: 2 });
+  expect(pending.suppliers[1]).toMatchObject({ capacityPercent: 100, capacityChangedAt: null });
+  expect(pending.turns[0].reply.eligible).toBe(true);
+  expect(pending.turns[2]).toMatchObject({ supplier: 2, round: 2, reply: null });
+  expect(JSON.parse(llm.requests[3].input)).toMatchObject({
+    maxUnits: 60,
+    correction: expect.stringContaining("60 units"),
+  });
+
+  expect((await request(url + "/retry", { method: "POST" })).status).toBe(202);
+  await drained();
+  const changed = (await request(url)).data;
+  expect(changed.status).toBe("failed");
+  expect(changed.suppliers[1]).toMatchObject({
+    capacityPercent: 60,
+    capacityChangedAt: expect.any(String),
+  });
+  expect(changed.turns[2].id).toBe(pending.turns[2].id);
+  expect(changed.turns[2].reply.message).toContain("60%");
+  expect(changed.turns[0]).toEqual({
+    ...pending.turns[0],
+    reply: {
+      ...pending.turns[0].reply,
+      eligible: false,
+      offer: { ...pending.turns[0].reply.offer, ineligibilityReasons: ["insufficient_capacity"] },
+    },
+  });
+  expect(changed.turns[1]).toEqual(pending.turns[1]);
+  expect(llm.requests[4].input).toEqual(llm.requests[2].input);
+  expect(llm.toolRequests[3].history[2].result).toContain("60%");
+  expect(JSON.parse(llm.toolRequests[3].context).nextAction.available).toEqual([1, 3]);
+
+  await repository.retry({ brandId: key.brandId, id });
+  await recoverNegotiations();
+  await drained();
+  const resumed = (await request(url)).data;
+  expect(resumed).toMatchObject({ id, status: "completed", currentRound: 2 });
+  expect(resumed.suppliers).toEqual(changed.suppliers);
+  expect(resumed.turns.slice(0, 3)).toEqual(changed.turns);
+  expect(llm.toolRequests[4].history).toEqual(llm.toolRequests[3].history);
+  expect(await db.select().from(negotiationMessages)).toHaveLength(10);
+  expect(await db.select().from(offers)).toHaveLength(5);
+});
+
+it("keeps independent reasons when the brand continues after hearing from Supplier 2 last", async () => {
+  const { start, path, request, drained, llm } = await setup([
+    contact(2),
+    reply(2, 90),
+    ...round(1, [3]),
+    ...round(2, [1, 3, 2]),
+    ...round(3, [1, 2, 3]),
+  ]);
+  const {
+    data: { id },
+  } = await start();
+  await drained();
+  const { data } = await request(path + "/" + id);
+  expect(data).toMatchObject({ status: "completed", currentRound: 3 });
+  expect(data.turns[0].reply.offer.ineligibilityReasons).toEqual([
+    "incomplete_basket",
+    "insufficient_capacity",
+  ]);
+  expect(JSON.parse(llm.toolRequests[5].context).nextAction).toMatchObject({
+    canFinish: true,
+    round: 3,
+  });
+  expect(llm.toolRequests[5].history[4].result).toContain("60%");
+  expect(data.turns[6].reply).toMatchObject({
+    eligible: false,
+    offer: { lines: [{ quantity: 60 }], ineligibilityReasons: ["insufficient_capacity"] },
+  });
+});
+
 it("resumes an interrupted request on startup without replaying the brand decision", async () => {
   const { repository, key, recoverNegotiations, drained, llm } = await setup([
     reply(2),
-    ...rounds([3, 1, 3, 2]),
+    ...round(1, [3]),
+    ...round(2, [1, 3, 2]),
     finish,
   ]);
   const { id } = await repository.start(key);
@@ -291,7 +427,8 @@ it("resumes an interrupted request on startup without replaying the brand decisi
 
 it("recovers after a saved reply without resending it and accepts no buyer note", async () => {
   const { repository, key, recoverNegotiations, drained, llm } = await setup([
-    ...rounds([2, 2, 1, 3]),
+    ...round(1, [2]),
+    ...round(2, [2, 1, 3]),
     finish,
   ]);
   const { brandId, scenarioId } = key;

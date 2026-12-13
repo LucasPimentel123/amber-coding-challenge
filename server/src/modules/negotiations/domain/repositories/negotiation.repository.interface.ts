@@ -1,6 +1,7 @@
 import type { Supplier } from "../rules/supplier-profiles";
 import type {
   BrandRequest,
+  CapacityChange,
   NegotiationState,
   NegotiationStatus,
   PrivateTerms,
@@ -19,6 +20,8 @@ export interface NegotiationKey {
 }
 
 export type SupplierKey = NegotiationKey & { supplier: Supplier };
+export type RecordReply = SupplierKey &
+  SupplierReply & { round: number; capacityChange?: CapacityChange };
 
 export interface NegotiationRepository {
   start(input: StartNegotiation): Promise<{ id: string; status: NegotiationStatus }>;
@@ -28,7 +31,7 @@ export interface NegotiationRepository {
   retry(key: NegotiationKey): Promise<void>;
   begin(key: NegotiationKey): Promise<boolean>;
   recordRequest(input: NegotiationKey & BrandRequest & { round: number }): Promise<void>;
-  recordReply(input: SupplierKey & SupplierReply & { round: number }): Promise<void>;
+  recordReply(input: RecordReply): Promise<void>;
   complete(input: NegotiationKey & { justification: string | null }): Promise<void>;
   fail(input: NegotiationKey & { reason: string }): Promise<void>;
 }

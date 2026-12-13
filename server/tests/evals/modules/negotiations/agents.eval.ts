@@ -29,6 +29,7 @@ it.each(["Delivery within 30 days is mandatory.", "Prioritize speed over cost."]
         supplier,
         qualityRating,
         capacityPercent: 100,
+        capacityChangedAt: null,
       })),
       baseline: {
         currency: "USD",

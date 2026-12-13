@@ -1,5 +1,6 @@
 import type { LlmService } from "../../../../shared/domain/services/llm.service";
 import { LlmException } from "../../../../shared/exceptions/llm.exception";
+import { capacityForTurn } from "../../domain/rules/capacity";
 import {
   assessOffer,
   supplierPrices,
@@ -29,7 +30,11 @@ commercial reason for your position. Keep any proposed trade reflected in the st
 Set markupPercent as one nonnegative decimal percentage above your private unit floors.
 The application calculates unit prices to ${UNIT_PRICE_DIGITS} decimal places and attaches the price schedule.
 Leave numerical prices and totals to the schedule. Keep your message consistent with the terms.
-Quote one quantity for every lineId. Aim to supply the entire order, subject to capacity.
+Quote one quantity for every lineId. Aim to supply the entire order up to maxUnits in total.
+Capacity takes precedence over earlier commitments. Never offer more than the buyer requested
+on any line. If maxUnits is zero, explain that you cannot supply any whole units.
+If an openingStatement is provided, it will be prepended to your reply. Continue the message
+without repeating that statement and negotiate terms for the available quantity only.
 Use zero for lines you cannot supply. Lead time cannot be shorter than minimumLeadTimeDays.
 minimumPaymentTerms is the most favorable split you can give the buyer. Do not improve on it.`;
 
@@ -38,8 +43,10 @@ export default class SupplierAgent {
 
   reply({ state, turn, terms }: { state: NegotiationState; turn: Turn; terms: PrivateTerms }) {
     const { supplier, round } = turn;
-    const participant = state.suppliers.find((item) => item.supplier === supplier);
-    if (!participant) throw new Error("Missing negotiation participant");
+    const { capacity, capacityChange } = capacityForTurn({ state, turn });
+    const openingStatement = capacityChange
+      ? `Our capacity has changed. We can now supply at most ${capacity.capacityPercent}% of your order (${capacity.maxUnits} of ${capacity.requestedUnits} units).`
+      : undefined;
     const { baseline } = state;
     const prices = supplierPrices({ baseline, multiplier: terms.minimumPriceMultiplier });
     const conversation = state.turns
@@ -60,7 +67,8 @@ export default class SupplierAgent {
       round,
       currency: baseline.currency,
       lines: prices,
-      capacityPercent: participant.capacityPercent,
+      ...capacity,
+      openingStatement,
       minimumLeadTimeDays: terms.minimumLeadTimeDays,
       minimumPaymentTerms: terms.minimumPaymentTerms,
       originalOffer: supplier === BASELINE_SUPPLIER ? baseline : undefined,
@@ -76,13 +84,16 @@ export default class SupplierAgent {
       const result = assessOffer({
         baseline,
         prices,
-        capacityPercent: participant.capacityPercent,
+        capacity,
         proposal: response.offer,
       });
       if ("error" in result) {
         throw new LlmException({ reason: "invalid_output", message: result.error });
       }
-      return { message: response.message, offer: result.offer };
+      const message = openingStatement
+        ? `${openingStatement} ${response.message}`
+        : response.message;
+      return { message, offer: result.offer, capacityChange };
     });
   }
 }

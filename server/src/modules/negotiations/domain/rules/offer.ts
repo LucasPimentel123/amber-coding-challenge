@@ -2,6 +2,7 @@ import BigNumber from "bignumber.js";
 import * as z from "zod";
 import { currencyFractionDigits } from "../../../quotations/domain/rules/currency-digits";
 import type { Basket, BasketLine, Offer } from "../types/negotiation";
+import { INSUFFICIENT_CAPACITY, type orderCapacity } from "./capacity";
 
 export const UNIT_PRICE_DIGITS = 4;
 
@@ -54,12 +55,12 @@ export function supplierPrices({ baseline, multiplier }: { baseline: Basket; mul
 export function assessOffer({
   baseline,
   prices,
-  capacityPercent,
+  capacity,
   proposal,
 }: {
   baseline: Basket;
   prices: ReturnType<typeof supplierPrices>;
-  capacityPercent: number;
+  capacity: ReturnType<typeof orderCapacity>;
   proposal: SupplierResponse["offer"];
 }): { offer: Offer } | { error: string } {
   const quantities = new Map(proposal.quantities.map((item) => [item.lineId, item.quantity]));
@@ -71,16 +72,15 @@ export function assessOffer({
   const factor = markup.shiftedBy(-2).plus(1);
   const { currency } = baseline;
   const lines: BasketLine[] = [];
-  let requested = 0;
+  const { maxUnits, requestedUnits } = capacity;
   let offered = 0;
   for (const [index, line] of baseline.lines.entries()) {
     const quantity = quantities.get(line.lineId);
     if (quantity === undefined || quantity > line.quantity) {
       return { error: `Include line ${line.lineId} with 0 to ${line.quantity} units.` };
     }
-    requested += line.quantity;
     offered += quantity;
-    if (!quantity) continue;
+    if (!quantity && maxUnits > 0) continue;
     const price = new BigNumber(prices[index].floor).times(factor).decimalPlaces(UNIT_PRICE_DIGITS);
     if (price.lte(0))
       return { error: `Unit prices must be positive at ${UNIT_PRICE_DIGITS} decimal places.` };
@@ -88,8 +88,10 @@ export function assessOffer({
     const total = lineAmount({ unitPrice, quantity, currency });
     lines.push({ ...line, quantity, unitPrice, total });
   }
-  const limit = Math.floor((requested * capacityPercent) / 100);
-  if (!offered || offered > limit) return { error: `Offer between 1 and ${limit} units in total.` };
+  if (maxUnits === 0 && offered > 0) return { error: "Quote zero units on every line." };
+  if (maxUnits > 0 && (!offered || offered > maxUnits)) {
+    return { error: `Offer between 1 and ${maxUnits} units in total.` };
+  }
   return {
     offer: {
       currency,
@@ -98,9 +100,9 @@ export function assessOffer({
       leadTime: `${proposal.leadTimeDays} days`,
       paymentTerms: proposal.paymentTerms,
       ineligibilityReasons:
-        offered === requested
+        offered === requestedUnits
           ? []
-          : [capacityPercent < 100 ? "insufficient_capacity" : "incomplete_basket"],
+          : [maxUnits < requestedUnits ? INSUFFICIENT_CAPACITY : "incomplete_basket"],
     },
   };
 }

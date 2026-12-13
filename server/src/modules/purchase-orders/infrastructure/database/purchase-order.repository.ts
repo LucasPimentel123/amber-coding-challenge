@@ -1,75 +1,56 @@
-import { and, eq } from "drizzle-orm";
-import { ConflictException } from "../../../../shared/exceptions/conflict.exception";
+import { and, eq, sql } from "drizzle-orm";
 import { NotFoundException } from "../../../../shared/exceptions/not-found.exception";
 import type { Tx } from "../../../../shared/infrastructure/database";
 import type BrandScopedDatabase from "../../../../shared/infrastructure/database/brand-scoped-database";
-import { products, productVariants } from "../../../catalog/infrastructure/database/catalog.schema";
-import {
-  negotiations,
-  offers,
-} from "../../../negotiations/infrastructure/database/negotiations.schema";
-import {
-  byNegotiation,
-  readNegotiation,
-} from "../../../negotiations/infrastructure/database/read-negotiation";
-import {
-  quoteLines,
-  quotes,
-  quoteScenarios,
-} from "../../../quotations/infrastructure/database/quotations.schema";
+import { negotiations } from "../../../negotiations/infrastructure/database/negotiations.schema";
+import { quoteScenarios } from "../../../quotations/infrastructure/database/quotations.schema";
 import type {
+  OrderExecution,
   PurchaseOrderRepository,
-  IssuanceTransaction,
 } from "../../domain/repositories/purchase-order.repository.interface";
-import type { IssuePurchaseOrder, PurchaseOrderSnapshot } from "../../domain/types/purchase-order";
+import type { PurchaseOrder, PurchaseOrderKey } from "../../domain/types/purchase-order";
+import { loadSource } from "./order-source";
 import { purchaseOrderLines, purchaseOrders } from "./purchase-orders.schema";
 
-type Issuance = IssuePurchaseOrder & { tx: Tx };
-
-const receipt = {
-  id: purchaseOrders.id,
-  negotiationId: purchaseOrders.negotiationId,
-  offerId: purchaseOrders.offerId,
-  status: purchaseOrders.status,
-  issuedAt: purchaseOrders.issuedAt,
-};
+type OrderRead = PurchaseOrderKey & { tx: Tx };
 
 export default class DrizzlePurchaseOrderRepository implements PurchaseOrderRepository {
   constructor(private readonly database: BrandScopedDatabase) {}
 
-  withLockedNegotiation<T>({ work, ...input }: IssuanceTransaction<T>) {
+  get(key: PurchaseOrderKey) {
     return this.database.run({
-      brandId: input.brandId,
+      brandId: key.brandId,
+      work: (tx) => readOrder({ ...key, tx }),
+    });
+  }
+
+  withLockedOrder({ work, ...key }: OrderExecution) {
+    return this.database.run({
+      brandId: key.brandId,
       work: async (tx) => {
-        const issuance = { ...input, tx };
-        const negotiation = await lockNegotiation(issuance);
+        const order = await readOrder({ ...key, tx, lock: true });
+        const { negotiationId, offerId } = order;
         return work({
-          ...negotiation,
-          existing: await findExistingOrder(issuance),
-          loadSource: () => loadSource(issuance),
-          save: (snapshot) => saveOrder({ ...issuance, snapshot }),
+          order,
+          loadSource: () => loadSource({ tx, brandId: key.brandId, negotiationId, offerId }),
+          issue: () => markIssued({ ...key, tx, order }),
         });
       },
     });
   }
 }
 
-async function lockNegotiation({ tx, brandId, negotiationId }: Issuance) {
-  const [record] = await tx
-    .select({
-      status: negotiations.status,
-      recommendedOfferId: negotiations.recommendedOfferId,
-    })
-    .from(negotiations)
-    .where(byNegotiation({ brandId, id: negotiationId }))
-    .for("update");
-  if (!record) throw new NotFoundException("Negotiation not found");
-  return record;
-}
-
-async function findExistingOrder({ tx, brandId, negotiationId }: Issuance) {
+export async function findOrderForNegotiation({
+  tx,
+  brandId,
+  negotiationId,
+}: {
+  tx: Tx;
+  brandId: string;
+  negotiationId: string;
+}) {
   const [order] = await tx
-    .select(receipt)
+    .select({ id: purchaseOrders.id, status: purchaseOrders.status })
     .from(purchaseOrders)
     .where(
       and(eq(purchaseOrders.brandId, brandId), eq(purchaseOrders.negotiationId, negotiationId)),
@@ -77,81 +58,60 @@ async function findExistingOrder({ tx, brandId, negotiationId }: Issuance) {
   return order;
 }
 
-async function loadSource(input: Issuance) {
-  const { tx, brandId, negotiationId } = input;
-  const rows = await lockQuotation(input);
-  if (!rows.length) throw new ConflictException("The winning quotation is unavailable.");
-  const negotiation = await readNegotiation({ tx, brandId, id: negotiationId });
-  return {
-    negotiation,
-    supplierName: rows[0].supplierName,
-    lines: rows.map(({ line, productName }) => ({
-      position: line.position,
-      description: line.description ?? productName,
-      sku: line.quotedSku,
-      unitPrice: line.reviewedUnitPrice ?? line.unitPrice,
-      discountPercent: line.reviewedDiscountPercent ?? line.discountPercent,
-    })),
-  };
+function byOrder({ brandId, id }: PurchaseOrderKey) {
+  return and(eq(purchaseOrders.brandId, brandId), eq(purchaseOrders.id, id));
 }
 
-function lockQuotation({ tx, brandId, offerId }: Issuance) {
-  return tx
-    .select({ supplierName: quotes.supplierName, line: quoteLines, productName: products.name })
-    .from(offers)
+async function readOrder({
+  tx,
+  brandId,
+  id,
+  lock = false,
+}: OrderRead & { lock?: boolean }): Promise<PurchaseOrder> {
+  const query = tx
+    .select({ order: purchaseOrders, quotationId: quoteScenarios.quoteId })
+    .from(purchaseOrders)
     .innerJoin(
-      quotes,
-      and(
-        eq(quotes.brandId, brandId),
-        eq(quotes.id, offers.quoteId),
-        eq(quotes.status, "negotiated"),
-      ),
+      negotiations,
+      and(eq(negotiations.brandId, brandId), eq(negotiations.id, purchaseOrders.negotiationId)),
     )
     .innerJoin(
       quoteScenarios,
-      and(eq(quoteScenarios.brandId, brandId), eq(quoteScenarios.quoteId, quotes.id)),
+      and(eq(quoteScenarios.brandId, brandId), eq(quoteScenarios.id, negotiations.scenarioId)),
     )
-    .innerJoin(
-      quoteLines,
-      and(eq(quoteLines.brandId, brandId), eq(quoteLines.scenarioId, quoteScenarios.id)),
-    )
-    .innerJoin(
-      productVariants,
-      and(
-        eq(productVariants.brandId, brandId),
-        eq(productVariants.id, quoteLines.productVariantId),
-      ),
-    )
-    .innerJoin(
-      products,
-      and(eq(products.brandId, brandId), eq(products.id, productVariants.productId)),
-    )
-    .where(and(eq(offers.brandId, brandId), eq(offers.id, offerId)))
-    .orderBy(quoteLines.position)
-    .for("share");
+    .where(byOrder({ brandId, id }));
+  const [record] = await (lock ? query.for("update", { of: purchaseOrders }) : query);
+  if (!record) throw new NotFoundException("Purchase order not found");
+
+  const { brandId: _, ...order } = record.order;
+  const lines = await readLines({ tx, brandId, id });
+  return { ...order, quotationId: record.quotationId, lines };
 }
 
-async function saveOrder({
-  tx,
-  brandId,
-  negotiationId,
-  offerId,
-  snapshot,
-}: Issuance & {
-  snapshot: PurchaseOrderSnapshot;
-}) {
-  const { lines, ...terms } = snapshot;
-  const [order] = await tx
-    .insert(purchaseOrders)
-    .values({ brandId, negotiationId, offerId, ...terms })
-    .returning(receipt);
-  await tx.insert(purchaseOrderLines).values(
-    lines.map((line) => ({
-      ...line,
-      quantity: String(line.quantity),
-      brandId,
-      purchaseOrderId: order.id,
-    })),
-  );
-  return order;
+async function readLines({ tx, brandId, id }: OrderRead) {
+  const rows = await tx
+    .select({
+      position: purchaseOrderLines.position,
+      productVariantId: purchaseOrderLines.productVariantId,
+      sku: purchaseOrderLines.sku,
+      description: purchaseOrderLines.description,
+      quantity: purchaseOrderLines.quantity,
+      unitPrice: purchaseOrderLines.unitPrice,
+      discountPercent: purchaseOrderLines.discountPercent,
+      total: purchaseOrderLines.total,
+    })
+    .from(purchaseOrderLines)
+    .where(and(eq(purchaseOrderLines.brandId, brandId), eq(purchaseOrderLines.purchaseOrderId, id)))
+    .orderBy(purchaseOrderLines.position);
+  return rows.map((row) => ({ ...row, quantity: Number(row.quantity) }));
+}
+
+async function markIssued({ tx, order, ...key }: OrderRead & { order: PurchaseOrder }) {
+  const [issued] = await tx
+    .update(purchaseOrders)
+    .set({ status: "issued", issuedAt: sql`now()` })
+    .where(and(byOrder(key), eq(purchaseOrders.status, "draft")))
+    .returning({ status: purchaseOrders.status, issuedAt: purchaseOrders.issuedAt });
+  if (!issued) throw new Error("Locked purchase order is no longer a draft");
+  return { ...order, ...issued };
 }

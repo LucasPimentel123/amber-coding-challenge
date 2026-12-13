@@ -398,15 +398,30 @@ reopening negotiations. One correction is allowed for invalid output. The assess
 offer, the recommendation and completion commit together. A completed negotiation with no
 eligible offer has an explanation and a null winner, so there is no offer to convert into a PO.
 
-## 011. Capture the purchase order at buyer confirmation (V4, #42)
+## 011. Prepare a draft at recommendation and issue it on buyer confirmation (V4, #42 and #43)
 
-The buyer confirms a negotiation and its winning offer. Issuance locks the negotiation, checks
-the current winner against the basket, capacity and buyer limits, and calculates totals from the
-saved prices. The header and lines commit together. A unique key allows one order per negotiation.
-Repeating the same confirmation returns the existing receipt.
+When the Brand Agent recommends an eligible offer, Amber prepares a draft in the same transaction
+as the recommendation. A unique key allows one order per brand and negotiation. Without a winner
+there is no draft. On startup the API also prepares missing drafts for eligible winners from
+before this change. Existing issued orders keep their original issue time.
 
-The quotation describes the offer. Once issued, `purchase_orders` and `purchase_order_lines` are
+The `negotiations` module defines the `NegotiationOrders` interface. At startup, `app.ts` injects
+the implementation from `purchase-orders`, keeping imports in one direction. The negotiation
+repository passes its open transaction to `prepareDraft` so a failure to save the draft also
+rolls back the recommendation. The workspace uses `findOrderForNegotiation` through the same
+interface to read the order ID and status.
+
+The quotation describes the offer. From the draft onward, `purchase_orders` and `purchase_order_lines` are
 the source of truth for the agreed terms, including supplier and item labels, prices, discounts
 and totals. References to the negotiation, offer and variants preserve traceability. Later reads
 use the saved snapshot so changes to upstream data cannot rewrite the order. The application
-exposes no operation to change or delete issued terms. Direct database edits remain possible.
+exposes no operation to change or delete those terms. Direct database edits remain possible.
+
+The negotiation workspace includes `purchaseOrder` with its ID and status when one exists.
+Reviewing it with `GET /purchase-orders/:id` or leaving the page has no commercial effect.
+Only the buyer's explicit `POST /purchase-orders/:id/execute` issues an order. Both routes use
+the active brand and return the saved order and lines. Execution locks the order, checks the
+winner, basket, capacity and buyer limits, and compares the current terms with the draft.
+A conflict leaves the draft untouched. Success changes only the status and issue time.
+Concurrent or repeated executions return the same issued order. No payment or notification
+is sent by this challenge implementation.

@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import DrizzleNegotiationRepository from "../../../../../../src/modules/negotiations/infrastructure/database/negotiation.repository";
+import { createPurchaseOrdersModule } from "../../../../../../src/modules/purchase-orders/purchase-orders.module";
 import { ConflictException } from "../../../../../../src/shared/exceptions/conflict.exception";
 import { NotFoundException } from "../../../../../../src/shared/exceptions/not-found.exception";
 import { db } from "../../../../../../src/shared/infrastructure/database";
@@ -16,7 +17,10 @@ import { createBrand } from "../../../../__factories__/catalog.factories";
 import { createQuote, createQuoteScenario } from "../../../../__factories__/quotations.factories";
 
 const scoped = new BrandScopedDatabase(db);
-const repository = new DrizzleNegotiationRepository(scoped);
+const repository = new DrizzleNegotiationRepository(
+  scoped,
+  createPurchaseOrdersModule().negotiationOrders,
+);
 
 async function confirmedBasket() {
   const { id: brandId } = await createBrand();

@@ -26,70 +26,140 @@ import {
   setupNegotiation,
 } from "../../../../__factories__/negotiations.factories";
 
-async function completedNegotiation() {
-  const { start, drained, key, repository, request, slug } = await setupNegotiation([
+function setupWinner() {
+  return setupNegotiation([
     ...round(1, [2, 3]),
     ...round(2, [1, 2, 3]),
     finish,
     recommend(3, 40),
+    recommend(3, 40),
   ]);
+}
+
+async function completedNegotiation() {
+  const {
+    start,
+    drained,
+    key,
+    repository,
+    request,
+    slug,
+    workspace,
+    quoteId,
+    recoverNegotiations,
+  } = await setupWinner();
   const { data } = await start({ buyerInstructions: "Deliver within 40 days." });
   await drained();
   const negotiation = await repository.load({ brandId: key.brandId, id: data.id });
   const offerId = negotiation.recommendation?.recommendedOfferId;
   const winner = negotiation.turns.find((turn) => turn.reply?.offerId === offerId)?.reply;
-  const previous = negotiation.turns.find((turn) => turn.supplier === 3 && turn.round === 1)?.reply;
-  if (!offerId || !winner || !previous) throw new Error("Missing negotiated offers");
-  const confirmation = { negotiationId: negotiation.id, offerId };
-  const issue = (body: unknown = confirmation, brandSlug = slug) =>
-    request(`/api/brands/${brandSlug}/purchase-orders`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
+  if (!offerId || !winner) throw new Error("Missing winning offer");
+  const { data: view } = await request(workspace);
+  expect(view.purchaseOrder).toMatchObject({ id: expect.any(String), status: "draft" });
+  const orderId = view.purchaseOrder.id;
+  const path = (brand = slug) => `/api/brands/${brand}/purchase-orders/${orderId}`;
+  const get = (brand = slug) => request(path(brand));
+  const execute = (brand = slug) => request(path(brand) + "/execute", { method: "POST" });
   const [scenario] = await db
     .select({ id: quoteScenarios.id, quoteId: quoteScenarios.quoteId })
     .from(quoteScenarios)
     .innerJoin(offers, eq(offers.quoteId, quoteScenarios.quoteId))
     .where(eq(offers.id, offerId));
   return {
-    issue,
-    confirmation,
+    execute,
+    get,
+    request,
+    workspace,
+    path,
+    orderId,
+    quoteId,
+    slug,
+    recoverNegotiations,
+    confirmation: { negotiationId: negotiation.id, offerId },
     scenario,
-    previous,
     offer: winner.offer,
     brandId: key.brandId,
     baselineId: key.scenarioId,
   };
 }
 
-async function expectNoOrders() {
-  expect(await db.select().from(purchaseOrders)).toHaveLength(0);
-  expect(await db.select().from(purchaseOrderLines)).toHaveLength(0);
+async function expectDraft() {
+  expect(await db.select().from(purchaseOrders)).toMatchObject([
+    { status: "draft", issuedAt: null },
+  ]);
 }
 
-it("serializes simultaneous confirmations and returns the same receipt on retry", async () => {
-  const { issue, confirmation, previous } = await completedNegotiation();
-  const results = await Promise.all([issue(), issue(), issue()]);
-  expect(results.map(({ status }) => status).sort()).toEqual([200, 200, 201]);
-  const receipt = results[0].data;
-  expect(receipt).toMatchObject({
-    ...confirmation,
-    status: "issued",
-    issuedAt: expect.any(String),
+it("prepares one immutable draft with the winner and lets the buyer review it without issuing", async () => {
+  const { get, orderId, quoteId, confirmation, offer } = await completedNegotiation();
+  const [line] = offer.lines;
+  const review = await get();
+  expect(review).toMatchObject({
+    status: 200,
+    data: {
+      id: orderId,
+      quotationId: quoteId,
+      ...confirmation,
+      status: "draft",
+      issuedAt: null,
+      createdAt: expect.any(String),
+      supplierName: "Supplier 3",
+      currency: "USD",
+      leadTime: "35 days",
+      paymentTerms: "40/60",
+      total: offer.total,
+      lines: [
+        {
+          position: 1,
+          productVariantId: line.productVariantId,
+          sku: line.sku,
+          description: "Test product",
+          quantity: 100,
+          unitPrice: line.unitPrice,
+          discountPercent: null,
+          total: line.total,
+        },
+      ],
+    },
   });
-  for (const result of results) expect(result.data).toEqual(receipt);
-  expect(await issue()).toEqual({ status: 200, data: receipt });
-  expect((await issue({ ...confirmation, offerId: previous.offerId })).status).toBe(409);
+  expect(await get()).toEqual(review);
+  await expectDraft();
+});
+
+it("serializes simultaneous executions and returns the original issued order on retry", async () => {
+  const { execute, get, request, workspace, orderId } = await completedNegotiation();
+  const draft = await get();
+  const results = await Promise.all([execute(), execute(), execute()]);
+  const issued = results[0];
+  expect(issued).toEqual({
+    status: 200,
+    data: { ...draft.data, status: "issued", issuedAt: expect.any(String) },
+  });
+  for (const result of results) expect(result).toEqual(issued);
+  expect(await execute()).toEqual(issued);
+  expect(await get()).toEqual(issued);
+  expect((await request(workspace)).data.purchaseOrder).toEqual({ id: orderId, status: "issued" });
   expect(await db.select().from(purchaseOrders)).toHaveLength(1);
   expect(await db.select().from(purchaseOrderLines)).toHaveLength(1);
 });
 
-it("freezes the negotiated net prices and item labels independently of later changes", async () => {
-  const { issue, confirmation, offer, scenario, brandId } = await completedNegotiation();
-  const [line] = offer.lines;
-  const { data, status } = await issue();
-  expect(status).toBe(201);
+it("keeps a draft executable after a failed status update", async () => {
+  const { execute } = await completedNegotiation();
+  await db.execute(
+    sql`ALTER TABLE ${purchaseOrders} ADD CONSTRAINT fail_execution CHECK (status = 'draft')`,
+  );
+  try {
+    expect((await execute()).status).toBe(500);
+    await expectDraft();
+  } finally {
+    await db.execute(sql`ALTER TABLE ${purchaseOrders} DROP CONSTRAINT fail_execution`);
+  }
+  expect((await execute()).data.status).toBe("issued");
+});
+
+it("preserves the issued snapshot after changes to the offer or catalog", async () => {
+  const { execute, get, scenario, offer, recoverNegotiations } = await completedNegotiation();
+  const issued = await execute();
+  expect(issued.data.status).toBe("issued");
   await db.update(quotes).set({ supplierName: "Renamed" }).where(eq(quotes.id, scenario.quoteId));
   await db
     .update(quoteScenarios)
@@ -99,38 +169,32 @@ it("freezes the negotiated net prices and item labels independently of later cha
   await db
     .update(productVariants)
     .set({ sku: "NEW" })
-    .where(eq(productVariants.id, line.productVariantId));
-  expect(await issue()).toEqual({ status: 200, data });
-  expect(await db.select().from(purchaseOrders)).toMatchObject([
-    {
-      ...confirmation,
-      brandId,
-      id: data.id,
-      supplierName: "Supplier 3",
-      currency: "USD",
-      leadTime: "35 days",
-      paymentTerms: "40/60",
-      total: offer.total,
-    },
-  ]);
-  expect(await db.select().from(purchaseOrderLines)).toMatchObject([
-    {
-      brandId,
-      purchaseOrderId: data.id,
-      productVariantId: line.productVariantId,
-      position: 1,
-      sku: line.sku,
-      description: "Test product",
-      quantity: "100",
-      unitPrice: line.unitPrice,
-      discountPercent: null,
-      total: line.total,
-    },
-  ]);
+    .where(eq(productVariants.id, offer.lines[0].productVariantId));
+  await recoverNegotiations();
+  expect(await execute()).toEqual(issued);
+  expect(await get()).toEqual(issued);
 });
 
-it("sums individually rounded lines after discounts instead of using cached totals", async () => {
-  const { issue, scenario, brandId, baselineId } = await completedNegotiation();
+it("keeps existing orders issued when upgrading from orders created at confirmation", async () => {
+  const { orderId, get, recoverNegotiations } = await completedNegotiation();
+  const issuedAt = new Date("2025-01-01T00:00:00Z");
+  await db
+    .update(purchaseOrders)
+    .set({ status: "issued", issuedAt })
+    .where(eq(purchaseOrders.id, orderId));
+  await recoverNegotiations();
+  expect((await get()).data).toMatchObject({
+    id: orderId,
+    status: "issued",
+    createdAt: issuedAt.toISOString(),
+    issuedAt: issuedAt.toISOString(),
+  });
+});
+
+it("recovers a pre-draft winner once and rounds each discounted line before adding totals", async () => {
+  const { scenario, brandId, baselineId, recoverNegotiations } = await completedNegotiation();
+  await db.delete(purchaseOrderLines).where(eq(purchaseOrderLines.brandId, brandId));
+  await db.delete(purchaseOrders).where(eq(purchaseOrders.brandId, brandId));
   await db
     .update(quoteLines)
     .set({ unitPrice: "10.1234", discountPercent: "10", quotedTotal: "1" })
@@ -147,8 +211,10 @@ it("sums individually rounded lines after discounts instead of using cached tota
       unitPrice: "2.0015",
     });
   }
-  expect((await issue()).status).toBe(201);
-  expect(await db.select().from(purchaseOrders)).toMatchObject([{ total: "917.11" }]);
+  await Promise.all([recoverNegotiations(), recoverNegotiations()]);
+  expect(await db.select().from(purchaseOrders)).toMatchObject([
+    { status: "draft", total: "917.11" },
+  ]);
   expect(
     await db.select().from(purchaseOrderLines).orderBy(purchaseOrderLines.position),
   ).toMatchObject([
@@ -157,11 +223,21 @@ it("sums individually rounded lines after discounts instead of using cached tota
   ]);
 });
 
-it("rejects client terms, a stale winner and another brand's negotiation", async () => {
-  const { issue, confirmation, previous } = await completedNegotiation();
-  const other = await createBrand();
-  expect((await issue({ ...confirmation, total: "1" })).status).toBe(400);
-  expect((await issue(confirmation, other.slug)).status).toBe(404);
+it("rejects client terms and removes the direct issuance path", async () => {
+  const { request, path, slug, confirmation } = await completedNegotiation();
+  const post = (url: string, body: unknown) =>
+    request(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  expect((await post(path() + "/execute", { total: "1" })).status).toBe(400);
+  expect((await post(`/api/brands/${slug}/purchase-orders`, confirmation)).status).toBe(404);
+  await expectDraft();
+});
+
+it("rejects a stale winner or unfinished negotiation", async () => {
+  const { execute, confirmation } = await completedNegotiation();
   const staleConfirmation = {
     status: 409,
     error: {
@@ -169,45 +245,41 @@ it("rejects client terms, a stale winner and another brand's negotiation", async
       message: "Confirm the current winning offer of a completed negotiation.",
     },
   };
-  expect(await issue({ ...confirmation, offerId: previous.offerId })).toMatchObject(
-    staleConfirmation,
-  );
   await db
     .update(negotiations)
     .set({ recommendedOfferId: null })
     .where(eq(negotiations.id, confirmation.negotiationId));
-  expect(await issue()).toMatchObject(staleConfirmation);
+  expect(await execute()).toMatchObject(staleConfirmation);
   await db
     .update(negotiations)
     .set({ status: "running", completedAt: null, recommendation: null })
     .where(eq(negotiations.id, confirmation.negotiationId));
-  expect(await issue()).toMatchObject(staleConfirmation);
-  await expectNoOrders();
+  expect(await execute()).toMatchObject(staleConfirmation);
+  await expectDraft();
 });
 
-it("rejects an earlier round even if the recommendation still points to it", async () => {
-  const { issue, confirmation, previous } = await completedNegotiation();
+it("rejects a superseded round even when its offer is still recommended", async () => {
+  const { execute, confirmation } = await completedNegotiation();
   await db
     .update(negotiations)
-    .set({ recommendedOfferId: previous.offerId })
+    .set({ currentRound: 3 })
     .where(eq(negotiations.id, confirmation.negotiationId));
-  await db.update(offers).set({ ineligibilityReasons: [] }).where(eq(offers.id, previous.offerId));
-  expect((await issue({ ...confirmation, offerId: previous.offerId })).status).toBe(409);
-  await expectNoOrders();
+  expect((await execute()).status).toBe(409);
+  await expectDraft();
 });
 
 it("denies an invalidated winner even when it is still recommended", async () => {
-  const { issue, confirmation } = await completedNegotiation();
+  const { execute, confirmation } = await completedNegotiation();
   await db
     .update(offers)
     .set({ ineligibilityReasons: ["invalidated"] })
     .where(eq(offers.id, confirmation.offerId));
-  expect((await issue()).status).toBe(409);
-  await expectNoOrders();
+  expect((await execute()).status).toBe(409);
+  await expectDraft();
 });
 
 it("rechecks current capacity even when the saved offer is eligible", async () => {
-  const { issue, confirmation } = await completedNegotiation();
+  const { execute, confirmation } = await completedNegotiation();
   await db
     .update(negotiationSuppliers)
     .set({ capacityPercent: 60 })
@@ -217,43 +289,82 @@ it("rechecks current capacity even when the saved offer is eligible", async () =
         eq(negotiationSuppliers.supplier, 3),
       ),
     );
-  expect((await issue()).status).toBe(409);
-  await expectNoOrders();
+  expect((await execute()).status).toBe(409);
+  await expectDraft();
 });
 
 it("rejects an offer that no longer meets the buyer's binding deadline", async () => {
-  const { issue, scenario } = await completedNegotiation();
+  const { execute, scenario } = await completedNegotiation();
   await db
     .update(quoteScenarios)
     .set({ leadTime: "41 days" })
     .where(eq(quoteScenarios.id, scenario.id));
-  expect((await issue()).status).toBe(409);
-  await expectNoOrders();
+  expect((await execute()).status).toBe(409);
+  await expectDraft();
 });
 
 it("requires every confirmed quantity", async () => {
-  const { issue, scenario } = await completedNegotiation();
+  const { execute, scenario } = await completedNegotiation();
   await db.update(quoteLines).set({ quantity: "99" }).where(eq(quoteLines.scenarioId, scenario.id));
-  expect((await issue()).status).toBe(409);
-  await expectNoOrders();
+  expect((await execute()).status).toBe(409);
+  await expectDraft();
 });
 
-it("rolls back the header if the line insert fails and permits a clean retry", async () => {
-  const { issue } = await completedNegotiation();
+it("keeps the draft intact if eligible commercial terms change before execution", async () => {
+  const { execute, get, scenario } = await completedNegotiation();
+  const draft = await get();
+  await db
+    .update(quoteScenarios)
+    .set({ paymentTerms: "Net 90" })
+    .where(eq(quoteScenarios.id, scenario.id));
+  expect((await execute()).status).toBe(409);
+  expect(await get()).toEqual(draft);
+});
+
+it("checks the unit price and discount even when the net total is unchanged", async () => {
+  const { execute, get, scenario, offer } = await completedNegotiation();
+  const draft = await get();
+  await db
+    .update(quoteLines)
+    .set({
+      unitPrice: sql`${quoteLines.unitPrice} * 2`,
+      discountPercent: "50",
+    })
+    .where(eq(quoteLines.scenarioId, scenario.id));
+  expect(draft.data.total).toBe(offer.total);
+  expect((await execute()).status).toBe(409);
+  expect(await get()).toEqual(draft);
+});
+
+it("rolls back the recommendation and draft together and permits a clean retry", async () => {
+  const { start, drained, key, repository, path, request } = await setupWinner();
   await db.execute(sql`ALTER TABLE ${purchaseOrderLines} ADD CONSTRAINT fail_insert CHECK (false)`);
+  const { data } = await start({ buyerInstructions: "Deliver within 40 days." });
+  const negotiationKey = { brandId: key.brandId, id: data.id };
   try {
-    expect((await issue()).status).toBe(500);
-    await expectNoOrders();
+    await drained();
+    expect(await repository.load(negotiationKey)).toMatchObject({
+      status: "failed",
+      recommendation: null,
+      completedAt: null,
+    });
+    expect(await db.select().from(purchaseOrders)).toHaveLength(0);
+    expect(await db.select().from(purchaseOrderLines)).toHaveLength(0);
   } finally {
     await db.execute(sql`ALTER TABLE ${purchaseOrderLines} DROP CONSTRAINT fail_insert`);
   }
-  expect((await issue()).status).toBe(201);
+  expect((await request(path + "/" + data.id + "/retry", { method: "POST" })).status).toBe(202);
+  await drained();
+  expect((await repository.load(negotiationKey)).status).toBe("completed");
+  await expectDraft();
 });
 
-it("isolates both issued tables through the database brand policy", async () => {
-  const { issue } = await completedNegotiation();
-  expect((await issue()).status).toBe(201);
+it("isolates read and execution by brand and applies RLS to both tables", async () => {
+  const { execute, get } = await completedNegotiation();
   const other = await createBrand();
+  expect((await get(other.slug)).status).toBe(404);
+  expect((await execute(other.slug)).status).toBe(404);
+  await expectDraft();
   await new BrandScopedDatabase(db).run({
     brandId: other.id,
     work: async (tx) => {

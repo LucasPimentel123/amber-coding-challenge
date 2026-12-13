@@ -17,8 +17,8 @@ export function createApp(options: { llm?: LlmService } = {}) {
   const catalog = createCatalogModule();
   const llm = options.llm ?? createLlmService({ provider: LLM_PROVIDERS.openai });
   const quotations = createQuotationsModule({ llm });
-  const negotiations = createNegotiationsModule({ llm });
   const purchaseOrders = createPurchaseOrdersModule();
+  const negotiations = createNegotiationsModule({ llm, orders: purchaseOrders.negotiationOrders });
   const brandScopedRoutes = new Hono<BrandScopeEnv>()
     .use(catalog.brandScope)
     .route("/", catalog.brandRoutes)
@@ -44,6 +44,7 @@ export function createApp(options: { llm?: LlmService } = {}) {
 
   async function recoverNegotiations() {
     for (const brand of await catalog.listBrands.execute()) {
+      await purchaseOrders.recover({ brandId: brand.id });
       await negotiations.recover({ brandId: brand.id });
     }
   }

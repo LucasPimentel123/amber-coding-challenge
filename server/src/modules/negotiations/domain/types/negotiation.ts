@@ -103,6 +103,7 @@ export interface NegotiationCandidate {
 }
 
 export interface NegotiationWorkspace {
+  purchaseOrder?: { id: string; status: "draft" | "issued" };
   quotation: ConfirmedQuotation;
   scenarioId: string;
   baseline: Basket;

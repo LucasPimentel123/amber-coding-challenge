@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { createApp } from "../../../src/app";
 import DrizzleNegotiationRepository from "../../../src/modules/negotiations/infrastructure/database/negotiation.repository";
+import { createPurchaseOrdersModule } from "../../../src/modules/purchase-orders/purchase-orders.module";
 import { db } from "../../../src/shared/infrastructure/database";
 import BrandScopedDatabase from "../../../src/shared/infrastructure/database/brand-scoped-database";
 import { quotes } from "../../../src/shared/infrastructure/database/schema";
@@ -96,7 +97,10 @@ export async function setupNegotiation(answers: unknown[]) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ scenarioId, buyerInstructions }),
     });
-  const repository = new DrizzleNegotiationRepository(new BrandScopedDatabase(db));
+  const repository = new DrizzleNegotiationRepository(
+    new BrandScopedDatabase(db),
+    createPurchaseOrdersModule().negotiationOrders,
+  );
   const workspace = `/api/brands/${slug}/quotations/${quoteId}/negotiation`;
   return {
     ...server,

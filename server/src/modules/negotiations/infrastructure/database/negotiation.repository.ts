@@ -23,7 +23,12 @@ import {
   supplierName,
   supplierTerms,
 } from "../../domain/rules/supplier-profiles";
-import type { BrandRequest, CapacityChange, SupplierReply } from "../../domain/types/negotiation";
+import type {
+  BrandRequest,
+  CapacityChange,
+  NegotiationWorkspace,
+  SupplierReply,
+} from "../../domain/types/negotiation";
 import {
   negotiations,
   negotiationMessages,
@@ -33,8 +38,18 @@ import {
 import { byNegotiation, participants, readNegotiation } from "./read-negotiation";
 import { readCandidates, readWorkspace } from "./read-workspace";
 
+type OrderContext = { tx: Tx; brandId: string; negotiationId: string };
+
+export interface NegotiationOrders {
+  prepareDraft(input: OrderContext & { offerId: string }): Promise<void>;
+  findOrderForNegotiation(input: OrderContext): Promise<NegotiationWorkspace["purchaseOrder"]>;
+}
+
 export default class DrizzleNegotiationRepository implements NegotiationRepository {
-  constructor(private readonly database: BrandScopedDatabase) {}
+  constructor(
+    private readonly database: BrandScopedDatabase,
+    private readonly orders: NegotiationOrders,
+  ) {}
 
   start({ brandId, scenarioId, buyerInstructions }: StartNegotiation) {
     return this.database.run({
@@ -76,7 +91,16 @@ export default class DrizzleNegotiationRepository implements NegotiationReposito
   findWorkspace(input: { brandId: string; quotationId: string }) {
     return this.database.run({
       brandId: input.brandId,
-      work: (tx) => readWorkspace({ ...input, tx }),
+      work: async (tx) => {
+        const workspace = await readWorkspace({ ...input, tx });
+        if (!workspace.negotiation?.recommendation?.recommendedOfferId) return workspace;
+        const purchaseOrder = await this.orders.findOrderForNegotiation({
+          tx,
+          brandId: input.brandId,
+          negotiationId: workspace.negotiation.id,
+        });
+        return { ...workspace, purchaseOrder };
+      },
     });
   }
 
@@ -223,6 +247,14 @@ export default class DrizzleNegotiationRepository implements NegotiationReposito
             .update(offers)
             .set({ ineligibilityReasons })
             .where(and(eq(offers.brandId, key.brandId), eq(offers.id, offerId)));
+        }
+        if (recommendedOfferId) {
+          await this.orders.prepareDraft({
+            tx,
+            brandId: key.brandId,
+            negotiationId: key.id,
+            offerId: recommendedOfferId,
+          });
         }
       },
     });

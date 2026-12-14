@@ -280,8 +280,9 @@ durable workflow (Inngest at Amber) run in an isolated job, and a scan runs befo
 
 ## 006. Quotation uploads and retries
 
-The [extraction trials](tests/evals/modules/quotations/README.md) took 39–76 seconds on the four
-sample files with the default model. The API commits the original XLSX and returns the quotation
+The [extraction trials](tests/evals/modules/quotations/results/extraction-runs.md#initial-extraction-trials)
+took 39–76 seconds on the four sample files with the default model.
+The API commits the original XLSX and returns the quotation
 ID with HTTP 202 while extraction runs. Clients can poll the detail endpoint or reopen it later.
 
 Postgres computes SHA-256 from the uploaded bytes and enforces uniqueness within each brand.

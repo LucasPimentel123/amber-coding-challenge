@@ -4,18 +4,9 @@ Procurement app for brands: a brand uploads a supplier quotation (XLSX), the sys
 matches it against the product catalog, AI agents negotiate with suppliers, the brand agent
 recommends the best offer, and the brand converts it into a Purchase Order.
 
-## Context
-
-- Challenge brief: `local-storage/context/` (gitignored, may not exist
-  in every checkout).
-- Plan: [ROADMAP.md](ROADMAP.md). Each version is a GitHub milestone; its issues and acceptance
-  criteria are the source of truth for scope.
-- The catalog covers multiple brands. Brand data must never leak across brands.
-
 ## Scope and delivery
 
-The brief estimates 14–20 hours of focused work. Follow the issue order in [ROADMAP.md](ROADMAP.md)
-and use each milestone's demo to decide when to move on.
+The brief estimates 14–20 hours of focused work. 
 
 - `priority:p0` covers the required buyer journey, security, data integrity, critical tests and
   handoff (run instructions and video).

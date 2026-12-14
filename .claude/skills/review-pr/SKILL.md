@@ -63,8 +63,6 @@ Report at most five non-blocking and optional items combined. If there are no bl
   real router and query client (`ui/tests/support/render-app.tsx`) and mock only the HTTP API, with
   MSW at the network boundary; fixtures and handlers are typed from the Hono client
   (`InferResponseType`, `InferRequestType`).
-- **Docs follow the change.** README, `AGENTS.md`, `server/AGENTS.md` and `ROADMAP.md` still describe
-  what the code does.
 - **Comments.** Only information the code cannot carry (e.g. undocumented behavior of an external
   component). Flag comments that restate the code, label sections or repeat the repo docs.
 - **UI.** Data comes from the typed Hono client built on `AppType`, never from hand-written request

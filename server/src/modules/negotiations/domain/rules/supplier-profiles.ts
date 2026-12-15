@@ -22,6 +22,13 @@ export const SUPPLIER_PROFILES = [
     minimumPaymentTerms: "100% upfront",
     priceFloorPercent: [95, 101],
   },
+  {
+    supplier: 4,
+    qualityRating: 5,
+    minimumLeadTimeDays: 15,
+    minimumPaymentTerms: "20/80",
+    priceFloorPercent: [120, 126],
+  },
 ] as const;
 
 type SupplierProfile = (typeof SUPPLIER_PROFILES)[number];

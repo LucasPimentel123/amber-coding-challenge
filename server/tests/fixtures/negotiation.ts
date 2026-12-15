@@ -75,6 +75,7 @@ export function closedRounds({
   const original = { price: 100, quantity: 100, leadTime: "50 days", paymentTerms: "33/33/33" };
   const premium = { price: 115, quantity: 100, leadTime: "25 days", paymentTerms: "40/60" };
   const fast = { price: 105, quantity: 100, leadTime: "15 days", paymentTerms: "100% upfront" };
+  const topQuality = { price: 130, quantity: 100, leadTime: "20 days", paymentTerms: "20/80" };
   return {
     id: "negotiation",
     scenarioId: "scenario",
@@ -96,9 +97,11 @@ export function closedRounds({
     turns: [
       turn({ supplier: 2, round: 1, ...premium }),
       turn({ supplier: 3, round: 1, ...fast, price: 110 }),
+      turn({ supplier: 4, round: 1, ...topQuality, price: 135 }),
       turn({ supplier: 1, round: 2, ...original, price: 90 }),
       turn({ supplier: 2, round: 2, ...premium, quantity: 60 }),
       turn({ supplier: 3, round: 2, ...fast }),
+      turn({ supplier: 4, round: 2, ...topQuality }),
     ],
   };
 }

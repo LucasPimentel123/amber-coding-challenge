@@ -23,8 +23,8 @@ function createUnconfirmedQuote({ brandId }: { brandId: string }) {
 
 it("treats a whitespace-only note as omitted on the first request and subsequent starts", async () => {
   const { start, drained, path, request, llm } = await setup([
-    ...round(1, [2, 3]),
-    ...round(2, [1, 2, 3]),
+    ...round(1),
+    ...round(2),
     finish,
     recommend(1),
   ]);
@@ -40,8 +40,8 @@ it("treats a whitespace-only note as omitted on the first request and subsequent
 
 it("limits the trimmed buyer note to 2,000 characters", async () => {
   const { start, drained, llm } = await setup([
-    ...round(1, [2, 3]),
-    ...round(2, [1, 2, 3]),
+    ...round(1),
+    ...round(2),
     finish,
     recommend(1),
   ]);
@@ -61,10 +61,12 @@ it("limits the trimmed buyer note to 2,000 characters", async () => {
 });
 
 it("negotiates in the chosen order and keeps each conversation and private profile isolated", async () => {
-  const order = [3, 2, 1, 3, 2];
+  const opening = [3, 2, 4];
+  const secondRound = [1, 3, 4, 2];
+  const order = [...opening, ...secondRound];
   const { start, path, request, drained, llm, key, repository } = await setup([
-    ...round(1, [3, 2]),
-    ...round(2, [1, 3, 2]),
+    ...round(1, opening),
+    ...round(2, secondRound),
     finish,
     recommend(1),
   ]);
@@ -91,11 +93,11 @@ it("negotiates in the chosen order and keeps each conversation and private profi
       offer: { leadTime: "35 days", ineligibilityReasons: ["superseded"] },
     },
   });
-  expect(llm.toolRequests).toHaveLength(6);
+  expect(llm.toolRequests).toHaveLength(order.length + 1);
   expect(llm.toolRequests.every((r) => r.user === note)).toBe(true);
-  expect(llm.toolRequests.map((r) => r.tools.length)).toEqual([1, 1, 1, 1, 1, 2]);
-  expect(llm.toolRequests[4].history).toHaveLength(4);
-  for (const request of llm.toolRequests.slice(0, 5)) {
+  expect(llm.toolRequests.at(-2)?.history).toHaveLength(order.length - 1);
+  for (const request of llm.toolRequests.slice(0, -1)) {
+    expect(request.tools).toHaveLength(1);
     expect(JSON.parse(request.context).suppliers[1]).toMatchObject({
       supplier: 2,
       capacityPercent: 100,
@@ -103,10 +105,11 @@ it("negotiates in the chosen order and keeps each conversation and private profi
     });
     expect(request.instructions).not.toContain("reduced capacity");
   }
-  const decision = llm.toolRequests[5];
+  const decision = llm.toolRequests[order.length];
+  expect(decision.tools).toHaveLength(2);
   expect(JSON.parse(decision.context).suppliers[1]).toEqual(data.suppliers[1]);
   expect(decision.instructions).toContain("reduced capacity");
-  expect(decision.history[4].result).toContain("60%");
+  expect(decision.history.at(-1)?.result).toContain("60%");
   expect(data.suppliers[1]).toMatchObject({
     capacityPercent: 60,
     capacityChangedAt: expect.any(String),
@@ -119,7 +122,7 @@ it("negotiates in the chosen order and keeps each conversation and private profi
       ineligibilityReasons: ["insufficient_capacity", "superseded"],
     },
   });
-  expect(data.turns[4].reply).toMatchObject({
+  expect(data.turns.at(-1).reply).toMatchObject({
     message: expect.stringContaining("60%"),
     eligible: false,
     offer: { lines: [{ quantity: 60 }], ineligibilityReasons: ["insufficient_capacity"] },
@@ -127,12 +130,13 @@ it("negotiates in the chosen order and keeps each conversation and private profi
   expect(JSON.stringify([data, llm.toolRequests])).not.toMatch(
     /minimumPrice|minimumLead|minimumPayment|floor|markupPercent/,
   );
-  expect(llm.requests).toHaveLength(6);
-  expect(llm.requests[5]).toMatchObject({ schemaName: "supplier_recommendation", user: note });
-  expect(llm.requests[5].input).not.toMatch(
+  expect(llm.requests).toHaveLength(order.length + 1);
+  const recommendation = llm.requests[order.length];
+  expect(recommendation).toMatchObject({ schemaName: "supplier_recommendation", user: note });
+  expect(recommendation.input).not.toMatch(
     /minimumPrice|minimumLead|minimumPayment|floor|markupPercent/,
   );
-  expect(data.recommendation.recommendedOfferId).toBe(data.turns[2].reply.offerId);
+  expect(data.recommendation.recommendedOfferId).toBe(data.turns[opening.length].reply.offerId);
   for (const [index, request] of llm.requests.slice(0, -1).entries()) {
     const context = JSON.parse(request.input);
     const supplier = order[index];
@@ -153,8 +157,10 @@ it("negotiates in the chosen order and keeps each conversation and private profi
       id: data.id,
       supplier: context.supplier,
     });
+    expect(context.minimumLeadTimeDays).toBe(terms.minimumLeadTimeDays);
+    expect(context.minimumPaymentTerms).toBe(terms.minimumPaymentTerms);
     expect(Number(context.lines[0].floor)).toBeCloseTo(9.5 * terms.minimumPriceMultiplier);
-    const quantity = index === 4 ? 60 : 100;
+    const quantity = supplier === 2 && context.round === 2 ? 60 : 100;
     expect(context.maxUnits).toBe(quantity);
     expect(Number(data.turns[index].reply.offer.total)).toBeCloseTo(
       9.5 * quantity * terms.minimumPriceMultiplier * 1.1,
@@ -173,8 +179,8 @@ it("corrects an ineligible winner and resumes only the recommendation after repe
   const fast = reply(3);
   fast.offer.leadTimeDays = 25;
   const { start, path, request, drained, llm } = await setup([
-    ...round(1, [2, 3]),
-    ...round(2, [1, 2]),
+    ...round(1),
+    ...round(2, [1, 2, 4]),
     contact(3),
     fast,
     finish,
@@ -193,9 +199,9 @@ it("corrects an ineligible winner and resumes only the recommendation after repe
     recommendation: null,
     finishJustification: finish.arguments.justification,
   });
-  const winner = pending.turns[4].reply.offerId;
-  expect(JSON.parse(llm.requests[6].input).correction).toContain(winner);
-  expect(JSON.parse(llm.requests[6].input).mandatoryConstraints.maxLeadTimeDays.value).toBe(30);
+  const winner = pending.turns[6].reply.offerId;
+  expect(JSON.parse(llm.requests[8].input).correction).toContain(winner);
+  expect(JSON.parse(llm.requests[8].input).mandatoryConstraints.maxLeadTimeDays.value).toBe(30);
   expect((await request(url + "/retry", { method: "POST" })).status).toBe(202);
   await drained();
   const { data } = await request(url);
@@ -204,19 +210,19 @@ it("corrects an ineligible winner and resumes only the recommendation after repe
     recommendedOfferId: winner,
     mandatoryConstraints: { maxLeadTimeDays: { value: 30, source: "within 30 days" } },
   });
-  expect(data.turns[2].reply.offer.ineligibilityReasons).toEqual(["deadline_not_met"]);
-  expect(data.turns[4].reply.eligible).toBe(true);
-  expect(llm.toolRequests).toHaveLength(6);
-  expect(llm.requests.slice(5).map((r) => r.schemaName)).toEqual(
+  expect(data.turns[3].reply.offer.ineligibilityReasons).toEqual(["deadline_not_met"]);
+  expect(data.turns[6].reply.eligible).toBe(true);
+  expect(llm.toolRequests).toHaveLength(8);
+  expect(llm.requests.slice(7).map((r) => r.schemaName)).toEqual(
     Array(4).fill("supplier_recommendation"),
   );
-  expect(await db.select().from(offers)).toHaveLength(5);
+  expect(await db.select().from(offers)).toHaveLength(7);
 });
 
 it("saves a completed explanation without a winner when every offer misses the deadline", async () => {
   const { start, path, request, drained } = await setup([
-    ...round(1, [2, 3]),
-    ...round(2, [1, 3, 2]),
+    ...round(1),
+    ...round(2),
     finish,
     recommend(null, 10),
   ]);
@@ -227,7 +233,7 @@ it("saves a completed explanation without a winner when every offer misses the d
     status: "completed",
     recommendation: { recommendedOfferId: null, justification: "No supplier meets the deadline." },
   });
-  expect(data.recommendation.alternatives).toHaveLength(3);
+  expect(data.recommendation.alternatives).toHaveLength(4);
   expect(await db.select().from(purchaseOrders)).toHaveLength(0);
   expect((await db.select().from(offers)).every((offer) => !offer.eligible)).toBe(true);
 });
@@ -238,23 +244,23 @@ it("rejects early finish and duplicate contacts, then completes a full third rou
     contact(2),
     reply(2),
     contact(2),
-    ...round(1, [3]),
-    ...round(2, [2, 3, 1]),
-    ...round(3, [3, 1, 2]),
+    ...round(1, [3, 4]),
+    ...round(2, [2, 3, 4, 1]),
+    ...round(3, [3, 4, 1, 2]),
     recommend(1),
   ]);
   const result = await start();
   await drained();
   const { data } = await request(path + "/" + result.data.id);
   expect(data).toMatchObject({ status: "completed", currentRound: 3, finishJustification: null });
-  expect(data.turns).toHaveLength(8);
-  expect(llm.requests).toHaveLength(9);
-  expect(data.recommendation.recommendedOfferId).toBe(data.turns[6].reply.offerId);
-  expect(JSON.parse(llm.requests[7].input)).toMatchObject({ supplier: 2, round: 3, maxUnits: 60 });
-  expect(JSON.parse(llm.requests[7].input)).not.toHaveProperty("openingStatement");
-  expect(data.turns[7].reply).toMatchObject({ message: "Reply from 2", eligible: false });
+  expect(data.turns).toHaveLength(11);
+  expect(llm.requests).toHaveLength(12);
+  expect(data.recommendation.recommendedOfferId).toBe(data.turns[9].reply.offerId);
+  expect(JSON.parse(llm.requests[10].input)).toMatchObject({ supplier: 2, round: 3, maxUnits: 60 });
+  expect(JSON.parse(llm.requests[10].input)).not.toHaveProperty("openingStatement");
+  expect(data.turns[10].reply).toMatchObject({ message: "Reply from 2", eligible: false });
   expect(llm.toolRequests.at(-1)?.tools).toHaveLength(1);
-  expect(await db.select().from(offers)).toHaveLength(8);
+  expect(await db.select().from(offers)).toHaveLength(11);
 });
 
 it("corrects a negative markup before saving the supplier reply", async () => {
@@ -266,8 +272,8 @@ it("corrects a negative markup before saving the supplier reply", async () => {
     contact(2),
     invalid,
     corrected,
-    ...round(1, [3]),
-    ...round(2, [1, 2, 3]),
+    ...round(1, [3, 4]),
+    ...round(2),
     finish,
     recommend(1),
   ]);
@@ -275,14 +281,14 @@ it("corrects a negative markup before saving the supplier reply", async () => {
   await drained();
   const { data } = await request(path + "/" + result.data.id);
   expect(data.status).toBe("completed");
-  expect(llm.requests).toHaveLength(7);
+  expect(llm.requests).toHaveLength(9);
   expect(JSON.parse(llm.requests[1].input)).toMatchObject({
     supplier: 2,
     correction: expect.any(String),
   });
   const floor = JSON.parse(llm.requests[0].input).lines[0].floor;
   expect(data.turns[0].reply.offer.lines[0].unitPrice).toBe(floor);
-  expect(await db.select().from(offers)).toHaveLength(5);
+  expect(await db.select().from(offers)).toHaveLength(7);
 });
 
 it("corrects an invalid offer once, then retries only the pending supplier after a failure", async () => {
@@ -294,7 +300,8 @@ it("corrects an invalid offer once, then retries only the pending supplier after
     reply(3, 102),
     reply(3, 101),
     reply(3, 90),
-    ...round(2, [1, 2, 3]),
+    ...round(1, [4]),
+    ...round(2),
     finish,
     recommend(1),
   ]);
@@ -320,20 +327,20 @@ it("corrects an invalid offer once, then retries only the pending supplier after
     eligible: false,
     offer: { ineligibilityReasons: ["incomplete_basket", "superseded"] },
   });
-  expect(llm.toolRequests).toHaveLength(6);
-  expect(await db.select().from(negotiationMessages)).toHaveLength(10);
-  expect(await db.select().from(offers)).toHaveLength(5);
+  expect(llm.toolRequests).toHaveLength(8);
+  expect(await db.select().from(negotiationMessages)).toHaveLength(14);
+  expect(await db.select().from(offers)).toHaveLength(7);
 });
 
 it("reveals the new limit only with a valid reply and resumes on either side of that commit", async () => {
   const { start, path, request, drained, llm, repository, recoverNegotiations, key } = await setup([
-    ...round(1, [2, 3]),
+    ...round(1),
     contact(2),
     reply(2, 61),
     reply(2, 100),
     reply(2, 60),
     new Error("Interrupted after the updated offer"),
-    ...round(2, [3, 1]),
+    ...round(2, [3, 1, 4]),
     finish,
     recommend(1),
   ]);
@@ -346,8 +353,8 @@ it("reveals the new limit only with a valid reply and resumes on either side of 
   expect(pending).toMatchObject({ status: "failed", failure: "invalid_output", currentRound: 2 });
   expect(pending.suppliers[1]).toMatchObject({ capacityPercent: 100, capacityChangedAt: null });
   expect(pending.turns[0].reply.eligible).toBe(true);
-  expect(pending.turns[2]).toMatchObject({ supplier: 2, round: 2, reply: null });
-  expect(JSON.parse(llm.requests[3].input)).toMatchObject({
+  expect(pending.turns[3]).toMatchObject({ supplier: 2, round: 2, reply: null });
+  expect(JSON.parse(llm.requests[4].input)).toMatchObject({
     maxUnits: 60,
     correction: expect.stringContaining("60 units"),
   });
@@ -360,8 +367,8 @@ it("reveals the new limit only with a valid reply and resumes on either side of 
     capacityPercent: 60,
     capacityChangedAt: expect.any(String),
   });
-  expect(changed.turns[2].id).toBe(pending.turns[2].id);
-  expect(changed.turns[2].reply.message).toContain("60%");
+  expect(changed.turns[3].id).toBe(pending.turns[3].id);
+  expect(changed.turns[3].reply.message).toContain("60%");
   expect(changed.turns[0]).toEqual({
     ...pending.turns[0],
     reply: {
@@ -371,9 +378,9 @@ it("reveals the new limit only with a valid reply and resumes on either side of 
     },
   });
   expect(changed.turns[1]).toEqual(pending.turns[1]);
-  expect(llm.requests[4].input).toEqual(llm.requests[2].input);
-  expect(llm.toolRequests[3].history[2].result).toContain("60%");
-  expect(JSON.parse(llm.toolRequests[3].context).nextAction.available).toEqual([1, 3]);
+  expect(llm.requests[5].input).toEqual(llm.requests[3].input);
+  expect(llm.toolRequests[4].history[3].result).toContain("60%");
+  expect(JSON.parse(llm.toolRequests[4].context).nextAction.available).toEqual([1, 3, 4]);
 
   await repository.retry({ brandId: key.brandId, id });
   await recoverNegotiations();
@@ -381,23 +388,23 @@ it("reveals the new limit only with a valid reply and resumes on either side of 
   const resumed = (await request(url)).data;
   expect(resumed).toMatchObject({ id, status: "completed", currentRound: 2 });
   expect(resumed.suppliers).toEqual(changed.suppliers);
-  expect(resumed.turns[2]).toEqual(changed.turns[2]);
+  expect(resumed.turns[3]).toEqual(changed.turns[3]);
   expect(resumed.turns[0].reply.offer.ineligibilityReasons).toEqual([
     "insufficient_capacity",
     "superseded",
   ]);
-  expect(llm.toolRequests[4].history).toEqual(llm.toolRequests[3].history);
-  expect(await db.select().from(negotiationMessages)).toHaveLength(10);
-  expect(await db.select().from(offers)).toHaveLength(5);
+  expect(llm.toolRequests[5].history).toEqual(llm.toolRequests[4].history);
+  expect(await db.select().from(negotiationMessages)).toHaveLength(14);
+  expect(await db.select().from(offers)).toHaveLength(7);
 });
 
 it("keeps independent reasons when the brand continues after hearing from Supplier 2 last", async () => {
   const { start, path, request, drained, llm } = await setup([
     contact(2),
     reply(2, 90),
-    ...round(1, [3]),
-    ...round(2, [1, 3, 2]),
-    ...round(3, [1, 2, 3]),
+    ...round(1, [3, 4]),
+    ...round(2, [1, 3, 4, 2]),
+    ...round(3),
     recommend(1),
   ]);
   const {
@@ -411,12 +418,12 @@ it("keeps independent reasons when the brand continues after hearing from Suppli
     "insufficient_capacity",
     "superseded",
   ]);
-  expect(JSON.parse(llm.toolRequests[5].context).nextAction).toMatchObject({
+  expect(JSON.parse(llm.toolRequests[7].context).nextAction).toMatchObject({
     canFinish: true,
     round: 3,
   });
-  expect(llm.toolRequests[5].history[4].result).toContain("60%");
-  expect(data.turns[6].reply).toMatchObject({
+  expect(llm.toolRequests[7].history[6].result).toContain("60%");
+  expect(data.turns[8].reply).toMatchObject({
     eligible: false,
     offer: { lines: [{ quantity: 60 }], ineligibilityReasons: ["insufficient_capacity"] },
   });
@@ -425,8 +432,8 @@ it("keeps independent reasons when the brand continues after hearing from Suppli
 it("resumes an interrupted request on startup without replaying the brand decision", async () => {
   const { repository, key, recoverNegotiations, drained, llm } = await setup([
     reply(2),
-    ...round(1, [3]),
-    ...round(2, [1, 3, 2]),
+    ...round(1, [3, 4]),
+    ...round(2, [1, 3, 4, 2]),
     finish,
     recommend(1),
   ]);
@@ -450,8 +457,8 @@ it("resumes an interrupted request on startup without replaying the brand decisi
 
 it("recovers after a saved reply without resending it and accepts no buyer note", async () => {
   const { repository, key, recoverNegotiations, drained, llm } = await setup([
-    ...round(1, [2]),
-    ...round(2, [2, 1, 3]),
+    ...round(1, [2, 4]),
+    ...round(2, [2, 1, 3, 4]),
     finish,
     recommend(1),
   ]);
@@ -484,17 +491,17 @@ it("recovers after a saved reply without resending it and accepts no buyer note"
   await drained();
   const saved = await repository.load(active);
   expect(saved.status).toBe("completed");
-  expect(saved.turns).toHaveLength(5);
+  expect(saved.turns).toHaveLength(7);
   expect(llm.toolRequests[0].user).toBeNull();
   expect(llm.toolRequests[0].history[0].result).toContain(response.message);
-  expect(llm.requests).toHaveLength(5);
-  expect(await db.select().from(offers)).toHaveLength(5);
+  expect(llm.requests).toHaveLength(7);
+  expect(await db.select().from(offers)).toHaveLength(7);
 });
 
 it("lists the brand's confirmed quotations with the negotiation each one has", async () => {
   const { start, drained, path, request, quoteId, key } = await setup([
-    ...round(1, [2, 3]),
-    ...round(2, [1, 2, 3]),
+    ...round(1),
+    ...round(2),
     finish,
     recommend(1),
   ]);
@@ -522,16 +529,21 @@ it("lists the brand's confirmed quotations with the negotiation each one has", a
 });
 
 it("restores the workspace of a confirmed quotation before and after it is negotiated", async () => {
+  const fastest = reply(4);
+  fastest.offer.leadTimeDays = 15;
   const { start, drained, workspace, request, quoteId, key } = await setup([
-    ...round(1, [2, 3]),
+    ...round(1),
     ...round(2, [1, 2, 3]),
+    contact(4),
+    fastest,
     finish,
-    recommend(1),
+    recommend(4),
   ]);
   const suppliers = [
     { supplier: 1, qualityRating: 4 },
     { supplier: 2, qualityRating: 4.7 },
     { supplier: 3, qualityRating: 4 },
+    { supplier: 4, qualityRating: 5 },
   ];
 
   const ready = await request(workspace);
@@ -553,10 +565,11 @@ it("restores the workspace of a confirmed quotation before and after it is negot
     buyerInstructions: note,
     finishJustification: finish.arguments.justification,
   });
-  expect(data.negotiation.turns).toHaveLength(5);
-  expect(data.negotiation.recommendation.recommendedOfferId).toBe(
-    data.negotiation.turns[2].reply.offerId,
-  );
+  expect(data.negotiation.turns).toHaveLength(7);
+  const winner = data.negotiation.turns.at(-1);
+  expect(winner).toMatchObject({ supplier: 4, reply: { offer: { leadTime: "15 days" } } });
+  expect(data.negotiation.recommendation.recommendedOfferId).toBe(winner.reply.offerId);
+  expect(data.purchaseOrder.status).toBe("draft");
   expect(data.baseline.total).toBe("950.00");
   expect(data.suppliers).toEqual(suppliers);
 });

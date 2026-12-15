@@ -28,8 +28,8 @@ import {
 
 function setupWinner() {
   return setupNegotiation([
-    ...round(1, [2, 3]),
-    ...round(2, [1, 2, 3]),
+    ...round(1),
+    ...round(2),
     finish,
     recommend(3, 40),
     recommend(3, 40),

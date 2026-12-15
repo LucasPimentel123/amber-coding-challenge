@@ -42,5 +42,5 @@ Choose one eligible offerId based on the buyer's preferences. Return null only i
 Compare cost against the baseline, quality, delivery and payment terms using actual values.
 Explain the effect of Supplier 2's capacity change and the buyer's priorities. Never compare a
 partial total as savings on the full order. Explain each other latest offer once in alternatives,
-including reasons for exclusion. With no winner, explain all three alternatives. Do not invent
+including reasons for exclusion. With no winner, explain every latest offer. Do not invent
 terms, combine offers, expose internal IDs in prose or imply an order has been placed.`;

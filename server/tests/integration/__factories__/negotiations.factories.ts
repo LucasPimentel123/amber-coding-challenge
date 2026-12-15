@@ -1,5 +1,9 @@
 import { eq } from "drizzle-orm";
 import { createApp } from "../../../src/app";
+import {
+  BASELINE_SUPPLIER,
+  SUPPLIER_PROFILES,
+} from "../../../src/modules/negotiations/domain/rules/supplier-profiles";
 import DrizzleNegotiationRepository from "../../../src/modules/negotiations/infrastructure/database/negotiation.repository";
 import { createPurchaseOrdersModule } from "../../../src/modules/purchase-orders/purchase-orders.module";
 import { db } from "../../../src/shared/infrastructure/database";
@@ -31,7 +35,10 @@ export const reply = (supplier: number, quantity = 100) => ({
     quantities: [{ lineId: 1, quantity }],
   },
 });
-export const round = (number: number, order: number[]) =>
+const suppliers = SUPPLIER_PROFILES.map(({ supplier }) => supplier);
+const challengers = suppliers.filter((supplier) => supplier !== BASELINE_SUPPLIER);
+
+export const round = (number: number, order: number[] = number === 1 ? challengers : suppliers) =>
   order.flatMap((id) => [contact(id), reply(id, id === 2 && number >= 2 ? 60 : 100)]);
 
 export function recommend(winner: number | null, deadline?: number) {

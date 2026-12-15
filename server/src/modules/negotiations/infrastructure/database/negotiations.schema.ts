@@ -94,7 +94,8 @@ export const negotiationSuppliers = pgTable(
       foreignColumns: [negotiations.brandId, negotiations.id],
     }).onDelete("restrict"),
     check(
-      "negotiation_suppliers_number_check",
+      // Drizzle Kit push ignores changed CHECK expressions when the constraint name stays the same.
+      `negotiation_suppliers_number_${supplierNumbers.join("_")}_check`,
       inArray(t.supplier, supplierNumbers).inlineParams(),
     ),
     check("negotiation_suppliers_capacity_check", sql`${t.capacityPercent} BETWEEN 0 AND 100`),

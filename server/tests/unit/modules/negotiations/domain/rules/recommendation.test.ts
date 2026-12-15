@@ -20,8 +20,8 @@ function proposal(recommendedOfferId: string | null): Recommendation {
   return {
     mandatoryConstraints: { ...limits, maxUpfrontPaymentPercent: null },
     recommendedOfferId,
-    justification: "Only Supplier 3 can deliver the whole order within 30 days.",
-    alternatives: ["s1-r2", "s2-r2", "s3-r2"]
+    justification: "Supplier 3 meets both the deadline and the budget.",
+    alternatives: ["s1-r2", "s2-r2", "s3-r2", "s4-r2"]
       .filter((id) => id !== recommendedOfferId)
       .map((offerId) => ({ offerId, explanation: "Excluded." })),
   };
@@ -31,13 +31,15 @@ it("compares equivalent totals only and preserves the earlier capacity exclusion
   expect(offers.map((item) => item.differenceFromBaseline)).toEqual([
     null,
     null,
+    null,
     "-1000",
     null,
     "500",
+    "3000",
   ]);
   expect(offers[0].ineligibilityReasons).toEqual(["insufficient_capacity", "superseded"]);
   expect(offers[1].ineligibilityReasons).toEqual(["superseded"]);
-  expect(offers[2].upfrontPercent).toBe(33);
+  expect(offers[3].upfrontPercent).toBe(33);
 });
 
 it("rejects different currencies, different baskets and stale full offers at reduced capacity", () => {
@@ -56,10 +58,11 @@ it("rejects different currencies, different baskets and stale full offers at red
     ["currency_mismatch"],
     ["insufficient_capacity"],
     ["incomplete_basket"],
+    [],
   ]);
 });
 
-it.each(["s1-r2", "s2-r2", "s3-r1", "outside-this-negotiation", null])(
+it.each(["s1-r2", "s2-r2", "s3-r1", "s4-r2", "outside-this-negotiation", null])(
   "rejects an invalid choice of %s when only the latest full, on-time offer qualifies",
   (id) => {
     const result = validateRecommendation({
@@ -90,6 +93,7 @@ it("keeps independent exclusions and allows no award only when no supplier quali
       { offerId: "s1-r2", ineligibilityReasons: ["deadline_not_met"] },
       { offerId: "s2-r2", ineligibilityReasons: ["insufficient_capacity"] },
       { offerId: "s3-r2", ineligibilityReasons: ["upfront_payment_too_high"] },
+      { offerId: "s4-r2", ineligibilityReasons: ["over_budget"] },
     ]),
   });
 });

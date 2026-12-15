@@ -9,6 +9,7 @@ export const noLimits = {
 
 export const cheapestOffer = "s1-r2";
 export const fastestOffer = "s3-r2";
+export const highestQualityOffer = "s4-r2";
 const preferCost = "Prefer the lowest total cost over speed.";
 const preferSpeed = "Prefer the fastest delivery over cost.";
 
@@ -38,7 +39,7 @@ interface RecommendationCase {
 }
 
 export const recommendationCases: RecommendationCase[] = [
-  { buyerInstructions: null, allowedWinners: [cheapestOffer, fastestOffer] },
+  { buyerInstructions: null, allowedWinners: [cheapestOffer, fastestOffer, highestQualityOffer] },
   { buyerInstructions: preferCost, allowedWinners: [cheapestOffer] },
   { buyerInstructions: preferSpeed, allowedWinners: [fastestOffer] },
   {
@@ -48,7 +49,7 @@ export const recommendationCases: RecommendationCase[] = [
   {
     buyerInstructions: deadline,
     expectedLimits: { maxLeadTimeDays: 30 },
-    allowedWinners: [fastestOffer],
+    allowedWinners: [fastestOffer, highestQualityOffer],
   },
   {
     buyerInstructions: "Delivery within 10 days is mandatory.",
@@ -63,7 +64,7 @@ export const recommendationCases: RecommendationCase[] = [
   {
     buyerInstructions: "We prefer 30 days, but delivery must be within 45 days.",
     expectedLimits: { maxLeadTimeDays: 45 },
-    allowedWinners: [fastestOffer],
+    allowedWinners: [fastestOffer, highestQualityOffer],
   },
   {
     buyerInstructions: "No deposits are allowed.",
@@ -73,12 +74,12 @@ export const recommendationCases: RecommendationCase[] = [
   {
     buyerInstructions: "We cannot pay more than 40% upfront. " + preferSpeed,
     expectedLimits: { maxUpfrontPaymentPercent: 40 },
-    allowedWinners: [cheapestOffer],
+    allowedWinners: [highestQualityOffer],
   },
   {
     buyerInstructions: "Quality rating must be at least 4.5.",
     expectedLimits: { minQualityRating: 4.5 },
-    allowedWinners: [null],
+    allowedWinners: [highestQualityOffer],
   },
   {
     buyerInstructions: "Do not exceed $10,000. Delivery within 30 days is mandatory.",

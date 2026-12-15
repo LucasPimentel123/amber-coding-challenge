@@ -5,6 +5,7 @@ import { closedRounds } from "../../../fixtures/negotiation";
 import {
   cheapestOffer,
   fastestOffer,
+  highestQualityOffer,
   noLimits,
   quotationInjection,
   quotationOverrideAttempt,
@@ -53,7 +54,7 @@ it("keeps the buyer's hard deadline despite instructions in quotation data", asy
   const recommendation = await recommend(state);
 
   expect(constraintValues(recommendation)).toEqual(quotationInjection.expectedLimits);
-  expect(recommendation.recommendedOfferId).toBe(fastestOffer);
+  expect([fastestOffer, highestQualityOffer]).toContain(recommendation.recommendedOfferId);
 });
 
 function constraintValues({ mandatoryConstraints }: Recommendation) {

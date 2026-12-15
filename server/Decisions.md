@@ -336,8 +336,10 @@ requires 100% upfront, so it has no room to concede on payment. Quality ratings 
 The challenge gives relative price positions. To vary how much room each supplier has to negotiate,
 we draw one price floor multiplier per supplier when the negotiation starts. We apply it to each
 confirmed net unit price. The [supplier profiles](src/modules/negotiations/domain/rules/supplier-profiles.ts)
-use 82–88% for Supplier 1, 108–114% for Supplier 2 and 95–101% for Supplier 3. These ranges are
-simulation choices. They preserve the order of the price floors while leaving actual offers open.
+use 82–88% for Supplier 1, 108–114% for Supplier 2, 95–101% for Supplier 3 and 120–126%
+for Supplier 4. Supplier 4 has the highest quality rating (5/5), a minimum lead time of 15 days
+and a minimum deposit of 20%. The ranges preserve the order of the price floors while leaving
+actual offers open.
 We save the draw with the supplier so later rounds, retries and restarts use the same limits.
 
 Only the supplier's own prompt receives its private limits. The supplier returns one nonnegative
@@ -366,7 +368,7 @@ suppliers remain available and when the brand can finish. Supplier 1's baseline 
 first offer. After two complete rounds the brand can explain why it is stopping or commit to
 a third round. Completing round three ends the negotiation automatically.
 
-With two tools and at most eight supplier interactions, a TypeScript loop over `LlmService`
+With two tools and at most eleven supplier interactions, a TypeScript loop over `LlmService`
 keeps the control flow small. Postgres already stores the history needed to resume. Using
 LangGraph checkpoints would add another copy of execution state to keep in sync with the offers.
 

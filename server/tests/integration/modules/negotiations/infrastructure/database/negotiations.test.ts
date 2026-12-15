@@ -46,7 +46,7 @@ it("only starts from the confirmed scenario of the active brand", async () => {
   expect(await db.select().from(negotiations)).toHaveLength(0);
 });
 
-it("starts once, preserving the buyer note and the three sampled supplier profiles across retries", async () => {
+it("starts once, preserving the buyer note and the sampled supplier profiles across retries", async () => {
   const { brandId, scenarioId } = await confirmedBasket();
   const input = { brandId, scenarioId, buyerInstructions: "Deliver within 30 days" };
   const [first, second] = await Promise.all([repository.start(input), repository.start(input)]);
@@ -61,10 +61,12 @@ it("starts once, preserving the buyer note and the three sampled supplier profil
     { supplier: 1, qualityRating: 4, minimumLeadTimeDays: 50, minimumPaymentTerms: "33/33/33" },
     { supplier: 2, qualityRating: 4.7, minimumLeadTimeDays: 25, minimumPaymentTerms: "40/60" },
     { supplier: 3, qualityRating: 4, minimumLeadTimeDays: 15, minimumPaymentTerms: "100% upfront" },
+    { supplier: 4, qualityRating: 5, minimumLeadTimeDays: 15, minimumPaymentTerms: "20/80" },
   ]);
   expect(saved.every((row) => row.capacityPercent === 100)).toBe(true);
   expect(saved[0].minimumPriceMultiplier).toBeLessThan(saved[2].minimumPriceMultiplier);
   expect(saved[2].minimumPriceMultiplier).toBeLessThan(saved[1].minimumPriceMultiplier);
+  expect(saved[1].minimumPriceMultiplier).toBeLessThan(saved[3].minimumPriceMultiplier);
   expect(await repository.start(input)).toEqual(first);
   await expect(repository.start({ ...input, buyerInstructions: "Lowest cost" })).rejects.toThrow(
     ConflictException,

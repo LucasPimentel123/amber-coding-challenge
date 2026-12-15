@@ -1,4 +1,5 @@
 import {
+  BASELINE_SUPPLIER,
   SUPPLIER_PROFILES,
   supplierTerms,
 } from "../../../../../src/modules/negotiations/domain/rules/supplier-profiles";
@@ -7,7 +8,9 @@ import type {
   NegotiationState,
 } from "../../../../../src/modules/negotiations/domain/types/negotiation";
 
-export const openingSuppliers = [2, 3];
+export const openingSuppliers = SUPPLIER_PROFILES.map(({ supplier }) => supplier).filter(
+  (supplier) => supplier !== BASELINE_SUPPLIER,
+);
 
 export const openingCases = [
   {
